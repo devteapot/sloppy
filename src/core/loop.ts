@@ -3,6 +3,7 @@ import type { LlmAdapter, LlmChatOptions, ToolResultContentBlock } from "../llm/
 import { runPiLoop } from "../pi/run-loop";
 import type { ConversationHistory } from "./history";
 import type { ProviderRuntimeHub } from "./hub";
+import type { ImageRegistry } from "./images";
 import type {
   AgentToolEvent,
   PendingApprovalContinuation,
@@ -58,6 +59,7 @@ export async function runLoop(options: {
   };
   systemPrompt?: string;
   hooks?: RunLoopHooks;
+  imageRegistry?: ImageRegistry;
 }): Promise<RunLoopResult> {
   return runPiLoop(options);
 }

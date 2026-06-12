@@ -16,6 +16,7 @@ import { debug } from "../core/debug";
 import type { ConversationHistory } from "../core/history";
 import { CANCELLED_TOOL_BATCH_RESULT } from "../core/history";
 import type { ProviderRuntimeHub } from "../core/hub";
+import type { ImageRegistry } from "../core/images";
 import {
   type ApprovalState,
   idleApproval,
@@ -88,6 +89,7 @@ export type PiRunLoopOptions = {
   };
   systemPrompt?: string;
   hooks?: RunLoopHooks;
+  imageRegistry?: ImageRegistry;
 };
 
 type ResolvedStream = {
@@ -244,6 +246,7 @@ export async function runPiLoop(options: PiRunLoopOptions): Promise<RunLoopResul
           transformInvoke,
           roleId,
           signal: options.signal,
+          imageRegistry: options.imageRegistry,
         });
 
         if (resumedExecution.status === "waiting_approval") {
@@ -271,6 +274,7 @@ export async function runPiLoop(options: PiRunLoopOptions): Promise<RunLoopResul
       }
 
       const stateContext = buildStateContext(options.hub.getProviderViews(), options.config);
+      const trailImages = options.imageRegistry?.collectTrailImages() ?? [];
       let stateContextTokenCount: {
         tokens?: number;
         source: "provider" | "local" | "unavailable";
@@ -298,7 +302,7 @@ export async function runPiLoop(options: PiRunLoopOptions): Promise<RunLoopResul
       const requestTokens = () =>
         estimateRequestTokens({
           system,
-          messages: options.history.buildRequestMessages(stateContext),
+          messages: options.history.buildRequestMessages(stateContext, trailImages),
           tools: advertisedTools,
         });
 
@@ -319,9 +323,10 @@ export async function runPiLoop(options: PiRunLoopOptions): Promise<RunLoopResul
 
       if (
         runtime?.capabilities.images === false &&
-        options.history
-          .activeEntries()
-          .some((entry) => entry.message.content.some((block) => block.type === "image"))
+        (trailImages.length > 0 ||
+          options.history
+            .activeEntries()
+            .some((entry) => entry.message.content.some((block) => block.type === "image")))
       ) {
         throw new LlmRequestError(
           `LLM model '${runtime.model}' on endpoint '${runtime.endpointId}' does not support image input.`,
@@ -369,6 +374,7 @@ export async function runPiLoop(options: PiRunLoopOptions): Promise<RunLoopResul
             transformInvoke,
             roleId,
             signal: options.signal,
+            imageRegistry: options.imageRegistry,
             box: toolBox,
           })
         : [];
@@ -392,6 +398,7 @@ export async function runPiLoop(options: PiRunLoopOptions): Promise<RunLoopResul
             injectSlopStateMessages(
               messages,
               buildStateContext(options.hub.getProviderViews(), options.config),
+              options.imageRegistry?.collectTrailImages(),
             ),
           toolExecution: "parallel",
           beforeToolCall: async () => {
@@ -467,6 +474,10 @@ export async function runPiLoop(options: PiRunLoopOptions): Promise<RunLoopResul
             if (calls.length > 0 && activeToolBox) {
               activeToolBox.toolCalls = calls;
             }
+            // Age trail TTLs after each completed model request (before tools),
+            // matching the pre-pi loop: ingestion between requests is not aged
+            // until after the next request that displays the image.
+            options.imageRegistry?.onTurn();
           }
         });
       } else {

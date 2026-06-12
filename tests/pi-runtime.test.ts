@@ -70,6 +70,28 @@ describe("pi message helpers", () => {
     });
     expect(convertAgentMessagesToLlm(messages)).toHaveLength(2);
   });
+
+  test("interleaves trail image captions into the ephemeral state message", () => {
+    const messages = injectSlopStateMessages(
+      [{ role: "user", content: "hello", timestamp: 1 }],
+      "<slop-state>tree</slop-state>",
+      [
+        {
+          caption: "image /gallery/img-1 (camera frame, ttl 3):",
+          image: { type: "image", mediaType: "image/jpeg", data: "anVuaw==" },
+        },
+      ],
+    );
+    expect(messages[1]).toEqual({
+      role: "user",
+      content: [
+        { type: "text", text: "<slop-state>tree</slop-state>" },
+        { type: "text", text: "image /gallery/img-1 (camera frame, ttl 3):" },
+        { type: "image", data: "anVuaw==", mimeType: "image/jpeg" },
+      ],
+      timestamp: expect.any(Number),
+    });
+  });
 });
 
 describe("PiLlmAdapter factory", () => {
