@@ -84,7 +84,9 @@ export function resolveInitialLlmRoute(config: SloppyConfig): {
   };
 }
 
-export function parseProfileKind(value: unknown): "native" | "session-agent" | "engine" | undefined {
+export function parseProfileKind(
+  value: unknown,
+): "native" | "session-agent" | "engine" | undefined {
   if (value === undefined || value === null || value === "") {
     return undefined;
   }

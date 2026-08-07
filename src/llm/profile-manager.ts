@@ -358,7 +358,7 @@ function buildUnavailableRoutedProfile(
 
 function resolveProfileReasoningEffort(
   config: LlmConfig,
-  profile: Pick<AnyLlmProfileConfig, "reasoningEffort">,
+  profile: { reasoningEffort?: LlmReasoningEffort },
 ): LlmReasoningEffort | undefined {
   return profile.reasoningEffort ?? config.reasoningEffort;
 }
@@ -879,11 +879,7 @@ export class LlmProfileManager {
     const kind =
       input.kind ??
       existingProfile?.kind ??
-      (input.engine
-        ? "engine"
-        : input.adapterId
-          ? "session-agent"
-          : "native");
+      (input.engine ? "engine" : input.adapterId ? "session-agent" : "native");
     const model = trimOptional(input.model) ?? existingProfile?.model ?? "default";
     const profileId =
       existingProfile?.id ??
@@ -967,9 +963,15 @@ export class LlmProfileManager {
               (existingProfile?.kind === "session-agent" ? existingProfile.adapterId : undefined) ??
               model,
             model,
-            reasoningEffort: input.reasoningEffort ?? existingProfile?.reasoningEffort,
+            reasoningEffort:
+              input.reasoningEffort ??
+              (existingProfile && existingProfile.kind !== "engine"
+                ? existingProfile.reasoningEffort
+                : undefined),
             thinking: {
-              ...(existingProfile?.thinking ?? {}),
+              ...(existingProfile && existingProfile.kind !== "engine"
+                ? (existingProfile.thinking ?? {})
+                : {}),
               ...(input.thinkingEnabled === undefined ? {} : { enabled: input.thinkingEnabled }),
               ...(input.thinkingDisplay === undefined ? {} : { display: input.thinkingDisplay }),
             },
@@ -983,9 +985,15 @@ export class LlmProfileManager {
               trimOptional(input.model) ??
               existingProfile?.model ??
               (endpoint ? defaultModelForEndpoint(endpointId, endpoint) : "default"),
-            reasoningEffort: input.reasoningEffort ?? existingProfile?.reasoningEffort,
+            reasoningEffort:
+              input.reasoningEffort ??
+              (existingProfile && existingProfile.kind !== "engine"
+                ? existingProfile.reasoningEffort
+                : undefined),
             thinking: {
-              ...(existingProfile?.thinking ?? {}),
+              ...(existingProfile && existingProfile.kind !== "engine"
+                ? (existingProfile.thinking ?? {})
+                : {}),
               ...(input.thinkingEnabled === undefined ? {} : { enabled: input.thinkingEnabled }),
               ...(input.thinkingDisplay === undefined ? {} : { display: input.thinkingDisplay }),
             },

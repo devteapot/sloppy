@@ -344,7 +344,9 @@ describe("engine-native model backend", () => {
         status: "completed",
         response: "The README says Sloppy.",
       });
-      expect(result.status === "completed" ? result.usage?.inputTokens : undefined).toBeGreaterThanOrEqual(12);
+      expect(
+        result.status === "completed" ? result.usage?.inputTokens : undefined,
+      ).toBeGreaterThanOrEqual(12);
       expect(providerInvocations).toBe(1);
       expect(streamed.join("")).toBe("I need to inspect that.\nThe README says Sloppy.");
     } finally {
