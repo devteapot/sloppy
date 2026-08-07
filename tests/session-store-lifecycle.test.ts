@@ -2,10 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { goalSnapshotToExtension } from "../src/plugins/first-party/persistent-goal/goal-schema";
+import {
+  goalSnapshotToExtension,
+  type SessionGoalSnapshot,
+  selectGoalSnapshot,
+} from "../src/plugins/first-party/persistent-goal/goal-schema";
 import { createPersistentGoalPlugin } from "../src/plugins/first-party/persistent-goal/session";
 import { SessionStore } from "../src/session/store";
-import type { AgentSessionSnapshot, SessionGoalSnapshot } from "../src/session/types";
+import type { AgentSessionSnapshot } from "../src/session/types";
 
 function persistentGoalSnapshotHooks() {
   const plugin = createPersistentGoalPlugin();
@@ -206,7 +210,6 @@ describe("SessionStore — persistence", () => {
       expect(persisted.kind).toBe("sloppy.session.snapshot");
       expect(persisted.schema_version).toBe(2);
       expect(persisted.snapshot.extensions).toEqual({});
-      expect(persisted.snapshot.goal).toBeNull();
       expect(persisted.snapshot.transcript.map((message) => message.role)).toEqual([
         "user",
         "assistant",
@@ -391,9 +394,9 @@ describe("SessionStore — persistence", () => {
       expect(restored.tasks[0]?.status).toBe("superseded");
       expect(restored.tasks[0]?.error).toContain("could not be resumed");
       expect(restored.tasks[0]?.canCancel).toBe(false);
-      expect(restored.goal?.status).toBe("paused");
-      expect(restored.goal?.message).toContain("process restart");
-      expect(restored.goal?.updateSource).toBe("runtime");
+      expect(selectGoalSnapshot(restored)?.status).toBe("paused");
+      expect(selectGoalSnapshot(restored)?.message).toContain("process restart");
+      expect(selectGoalSnapshot(restored)?.updateSource).toBe("runtime");
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -412,18 +415,18 @@ describe("SessionStore — persistence", () => {
 
     const completed = store.getSnapshot();
     const retainUntil = completed.extensions.goal?.retainUntil;
-    expect(completed.goal?.status).toBe("complete");
+    expect(selectGoalSnapshot(completed)?.status).toBe("complete");
     expect(completed.extensions.goal?.lifecycle).toBe("completed");
     expect(retainUntil).toEqual(expect.any(String));
 
     expect(store.sweepExtensions({ now: completed.extensions.goal?.updatedAt }).removed).toEqual(
       [],
     );
-    expect(store.getSnapshot().goal?.status).toBe("complete");
+    expect(selectGoalSnapshot(store.getSnapshot())?.status).toBe("complete");
 
     const afterRetention = new Date(Date.parse(retainUntil ?? "") + 1).toISOString();
     expect(store.sweepExtensions({ now: afterRetention }).removed).toEqual(["goal"]);
-    expect(store.getSnapshot().goal).toBeNull();
+    expect(selectGoalSnapshot(store.getSnapshot())).toBeNull();
     expect(store.getSnapshot().extensions.goal).toBeUndefined();
   });
 });

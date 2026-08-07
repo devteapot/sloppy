@@ -16,7 +16,6 @@ export interface SessionStoreState {
   activeThinkingBlockIds: Map<string, string>;
   toolActivityIds: Map<string, string>;
   turnChanged: boolean;
-  goalChanged: boolean;
   queueChanged: boolean;
   transcriptChanged: boolean;
   activityChanged: boolean;
@@ -86,7 +85,6 @@ export function createInitialState(options: {
         updatedAt: startedAt,
         message: "Idle",
       },
-      goal: null,
       approvalPolicy: {
         mode: "normal",
         updatedAt: startedAt,
@@ -106,7 +104,6 @@ export function createInitialState(options: {
     activeThinkingBlockIds: new Map(),
     toolActivityIds: new Map(),
     turnChanged: false,
-    goalChanged: false,
     queueChanged: false,
     transcriptChanged: false,
     activityChanged: false,
@@ -141,9 +138,6 @@ export function cloneSnapshot(
       })),
     },
     turn: { ...snapshot.turn },
-    goal: snapshot.goal
-      ? { ...snapshot.goal, evidence: snapshot.goal.evidence?.map((item) => item) }
-      : null,
     approvalPolicy: normalizeApprovalPolicy(
       snapshot.approvalPolicy,
       snapshot.session.updatedAt ?? snapshot.session.startedAt,
@@ -180,7 +174,6 @@ export function createStateFromSnapshot(
     activeThinkingBlockIds: new Map(),
     toolActivityIds: new Map(),
     turnChanged: false,
-    goalChanged: false,
     queueChanged: false,
     transcriptChanged: false,
     activityChanged: false,

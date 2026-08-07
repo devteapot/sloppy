@@ -6,18 +6,15 @@ import {
   type PluginTurnRequest,
   type SessionSnapshotRecoveryContext,
 } from "../../../session/plugins";
-import type {
-  AgentSessionSnapshot,
-  JsonObject,
-  SessionGoalStatus,
-  SessionGoalUpdateSource,
-} from "../../../session/types";
+import type { AgentSessionSnapshot, JsonObject } from "../../../session/types";
 import {
   GOAL_EXTENSION_NAMESPACE,
   GOAL_EXTENSION_OWNER,
   GOAL_EXTENSION_RETENTION_MS,
   GOAL_EXTENSION_SCHEMA_VERSION,
   goalFromExtension,
+  type SessionGoalStatus,
+  type SessionGoalUpdateSource,
   selectGoalSnapshot,
 } from "./goal-schema";
 
@@ -62,7 +59,6 @@ export function recoverGoalSnapshot(
   extension.state.updatedAt = context.restoredAt;
   extension.state.message = GOAL_RECOVERY_MESSAGE;
   extension.state.updateSource = "runtime";
-  recovered.goal = null;
 
   return recovered;
 }
@@ -117,7 +113,7 @@ export function compactEvidence(value: unknown): string[] | undefined {
 }
 
 function goalRunMetadata(goalId: string): Record<string, unknown> {
-  return { goalId };
+  return { pluginRunId: goalId };
 }
 
 export function goalTurnRequest(options: {
@@ -261,7 +257,7 @@ export function accountGoalTurnState(
     usedTools: boolean;
   },
 ): void {
-  const current = ctx.snapshot().goal;
+  const current = selectGoalSnapshot(ctx.snapshot());
   if (!current) {
     return;
   }

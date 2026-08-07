@@ -526,7 +526,9 @@ describe("AgentSessionProvider — runtime and goals", () => {
       expect(clientPlugin?.contributions.actions).toContainEqual(
         expect.objectContaining({ command: "create", available: true }),
       );
-      expect(clientPlugin?.contributions.indicators[0]?.source).toBe("session.goal");
+      expect(clientPlugin?.contributions.indicators[0]?.source).toBe(
+        "session.extensions.goal.state",
+      );
 
       const goal = await consumer.query("/goal", 1);
       expect(goal.properties?.status).toBe("none");
@@ -622,7 +624,7 @@ describe("AgentSessionProvider — runtime and goals", () => {
 
       let queue = await consumer.query("/queue", 2);
       expect(queue.children?.[0]?.properties?.author).toBe("goal");
-      expect(queue.children?.[0]?.properties?.goal_id).toEqual(expect.any(String));
+      expect(queue.children?.[0]?.properties?.plugin_run_id).toEqual(expect.any(String));
 
       harness.resolve(0, "unrelated done");
       await new Promise((resolve) => setTimeout(resolve, 0));

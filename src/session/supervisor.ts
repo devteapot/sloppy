@@ -587,7 +587,7 @@ export class SessionSupervisor {
     const unsubscribers = [
       service.runtime.store.onSessionChange(refresh),
       service.runtime.store.onTurnChange(refresh),
-      service.runtime.store.onGoalChange(refresh),
+      service.runtime.store.onExtensionsChange(refresh),
       service.runtime.store.onQueueChange(refresh),
       service.runtime.store.onApprovalsChange(refresh),
       service.runtime.store.onTasksChange(refresh),

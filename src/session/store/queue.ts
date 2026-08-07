@@ -10,7 +10,6 @@ export function enqueueMessage(
     source?: "user" | "plugin";
     pluginId?: string;
     pluginRunId?: string;
-    goalId?: string;
     continuation?: boolean;
   },
 ): QueuedSessionMessage {
@@ -24,7 +23,6 @@ export function enqueueMessage(
     ...(options?.source && { source: options.source }),
     ...(options?.pluginId && { pluginId: options.pluginId }),
     ...(options?.pluginRunId && { pluginRunId: options.pluginRunId }),
-    ...(options?.goalId && { goalId: options.goalId }),
     ...(options?.continuation !== undefined && { continuation: options.continuation }),
   };
   state.snapshot.queue.push(message);

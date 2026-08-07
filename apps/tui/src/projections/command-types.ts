@@ -12,13 +12,6 @@ export type LocalCommand =
   | { type: "verbosity"; mode: Verbosity | "show" }
   | { type: "approval_mode"; mode: ApprovalMode | "show" | "toggle" }
   | {
-      type: "goal";
-      action: "show" | "create" | "pause" | "resume" | "complete" | "clear";
-      objective?: string;
-      tokenBudget?: number;
-      message?: string;
-    }
-  | {
       type: "runtime";
       action: "refresh" | "export" | "inspect" | "apply" | "revert";
       proposalId?: string;

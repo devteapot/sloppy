@@ -606,7 +606,6 @@ export class AgentSessionProvider {
           source: message.source,
           plugin_id: message.pluginId,
           plugin_run_id: message.pluginRunId,
-          goal_id: message.goalId,
           continuation: message.continuation === true,
           position: index + 1,
         },

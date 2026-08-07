@@ -136,12 +136,6 @@ export const BUILTIN_COMMAND_SPECS: BuiltinCommandSpec[] = [
     ],
   },
   {
-    name: "goal",
-    signature: "<objective>|pause|resume|complete|clear [--token-budget n]",
-    description: "Manage the persistent session goal",
-    parse: parseGoalCommand,
-  },
-  {
     name: "query",
     signature: "[app-id:]path depth [--window a:b] [--max-nodes n]",
     description: "Query a SLOP state tree into the inspector",
@@ -280,37 +274,6 @@ function parseApprovalCommand(args: string[]): LocalCommand {
     return { type: "approval_mode", mode };
   }
   return { type: "rejected", reason: "Usage: /approval [normal|auto|toggle]" };
-}
-
-function parseGoalCommand(args: string[], input: string): LocalCommand {
-  if (args.length === 0) {
-    return { type: "goal", action: "show" };
-  }
-  const subcommand = args[0]?.toLowerCase();
-  if (subcommand === "pause" || subcommand === "resume") {
-    return { type: "goal", action: subcommand, message: args.slice(1).join(" ") || undefined };
-  }
-  if (subcommand === "complete" || subcommand === "done") {
-    return { type: "goal", action: "complete", message: args.slice(1).join(" ") || undefined };
-  }
-  if (subcommand === "clear") {
-    return { type: "goal", action: "clear" };
-  }
-  const parsed = parseCommandOptions(
-    subcommand === "set" || subcommand === "create" ? args.slice(1) : args,
-  );
-  const objective = parsed.positionals.join(" ").trim();
-  if (!objective) {
-    return { type: "unknown", name: input };
-  }
-  return {
-    type: "goal",
-    action: "create",
-    objective,
-    tokenBudget: parsePositiveInteger(
-      parsed.values["token-budget"] ?? parsed.values.budget ?? parsed.values.tokens,
-    ),
-  };
 }
 
 function parseRuntimeCommand(args: string[], input: string): LocalCommand {

@@ -239,10 +239,6 @@ export class AppUi {
       this.showRoute("inspect");
       return;
     }
-    if (command.type === "goal") {
-      await this.executeGoalCommand(command);
-      return;
-    }
     if (command.type === "query") {
       await this.client.queryInspect(command.path, command.depth, command.targetId, {
         window: command.window,
@@ -355,34 +351,6 @@ export class AppUi {
       this.setNotice(
         command.type === "rejected" ? command.reason : `Unknown command: ${command.name}`,
       );
-    }
-  }
-
-  private async executeGoalCommand(
-    command: Extract<LocalCommand, { type: "goal" }>,
-  ): Promise<void> {
-    if (command.action === "show") {
-      this.showRoute("runtime");
-      return;
-    }
-    if (command.action === "create" && command.objective) {
-      await this.client.createGoal({
-        objective: command.objective,
-        tokenBudget: command.tokenBudget,
-      });
-      this.setNotice(`Goal created: ${command.objective}`);
-    } else if (command.action === "pause") {
-      await this.client.pauseGoal(command.message);
-      this.setNotice("Goal paused.");
-    } else if (command.action === "resume") {
-      await this.client.resumeGoal(command.message);
-      this.setNotice("Goal resumed.");
-    } else if (command.action === "complete") {
-      await this.client.completeGoal(command.message);
-      this.setNotice("Goal complete.");
-    } else if (command.action === "clear") {
-      await this.client.clearGoal();
-      this.setNotice("Goal cleared.");
     }
   }
 

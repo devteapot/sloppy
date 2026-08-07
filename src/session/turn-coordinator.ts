@@ -588,7 +588,6 @@ export class TurnCoordinator {
       source: "plugin",
       pluginId: request.pluginId,
       pluginRunId: request.runId,
-      goalId: typeof request.metadata?.goalId === "string" ? request.metadata.goalId : undefined,
       continuation: request.continuation === true,
     });
     const position =

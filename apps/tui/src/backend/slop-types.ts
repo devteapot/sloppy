@@ -389,11 +389,6 @@ export type SaveProfileInput = {
   makeDefault?: boolean;
 };
 
-export type CreateGoalInput = {
-  objective: string;
-  tokenBudget?: number;
-};
-
 export type SessionClientEvent =
   | { type: "snapshot"; snapshot: SessionViewSnapshot }
   | { type: "result"; result: ResultMessage }

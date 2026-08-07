@@ -1,15 +1,7 @@
 // Public goal extension schema owned by the persistent-goal plugin. The
 // session runtime knows nothing about goals beyond the generic extension
-// envelope and the `snapshot.goal` projection this module supplies via
-// `goalSnapshotProjection`.
-import type {
-  JsonValue,
-  SessionExtensionRecord,
-  SessionGoalSnapshot,
-  SessionGoalStatus,
-  SessionGoalUpdateSource,
-  SessionSnapshotProjector,
-} from "../../../session/types";
+// envelope; callers read goal state via `selectGoalSnapshot` / `goalFromExtension`.
+import type { JsonValue, SessionExtensionRecord } from "../../../session/types";
 
 export const GOAL_EXTENSION_NAMESPACE = "goal";
 export const GOAL_EXTENSION_SCHEMA_VERSION = 1;
@@ -20,23 +12,36 @@ export const GOAL_EXTENSION_OWNER = {
 };
 export const GOAL_EXTENSION_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
+export type SessionGoalStatus = "active" | "paused" | "budget_limited" | "complete";
+export type SessionGoalUpdateSource = "user" | "model" | "runtime";
+
+export type SessionGoalSnapshot = {
+  goalId: string;
+  objective: string;
+  status: SessionGoalStatus;
+  createdAt: string;
+  updatedAt: string;
+  completedAt?: string;
+  tokenBudget?: number;
+  inputTokens: number;
+  outputTokens: number;
+  thinkingTokens?: number;
+  totalTokens: number;
+  elapsedMs: number;
+  continuationCount: number;
+  lastTurnId?: string;
+  message?: string;
+  evidence?: string[];
+  updateSource?: SessionGoalUpdateSource;
+  completionSource?: SessionGoalUpdateSource;
+};
+
 export function selectGoalSnapshot(snapshot: {
-  goal?: SessionGoalSnapshot | null;
   extensions?: Record<string, SessionExtensionRecord>;
 }): SessionGoalSnapshot | null {
   const extension = snapshot.extensions?.[GOAL_EXTENSION_NAMESPACE] ?? null;
-  if (extension) {
-    return goalFromExtension(extension);
-  }
-  return snapshot.goal
-    ? { ...snapshot.goal, evidence: snapshot.goal.evidence?.map((item) => item) }
-    : null;
+  return extension ? goalFromExtension(extension) : null;
 }
-
-/** Store-registered projector deriving `snapshot.goal` from the goal extension record. */
-export const goalSnapshotProjection: SessionSnapshotProjector = (snapshot) => ({
-  goal: selectGoalSnapshot(snapshot),
-});
 
 export function goalFromExtension(
   record: SessionExtensionRecord | null,

@@ -740,19 +740,9 @@ describe("TUI client contribution mapping", () => {
     ).toContain("queued");
   });
 
-  test("wires persistent-goal lifecycle verbs on builtin and plugin slash forms", () => {
-    expect(parseLocalCommand("/goal")).toEqual({ type: "goal", action: "show" });
-    expect(parseLocalCommand("/goal pause waiting")).toEqual({
-      type: "goal",
-      action: "pause",
-      message: "waiting",
-    });
-    expect(parseLocalCommand("/goal done shipped")).toEqual({
-      type: "goal",
-      action: "complete",
-      message: "shipped",
-    });
-    expect(parseLocalCommand("/goal clear")).toEqual({ type: "goal", action: "clear" });
+  test("wires persistent-goal lifecycle verbs on plugin slash forms", () => {
+    expect(parseLocalCommand("/goal")?.type).toBe("unknown");
+    expect(parseLocalCommand("/goal pause waiting")?.type).toBe("unknown");
 
     const snapshot = {
       ...EMPTY_SESSION_VIEW,
