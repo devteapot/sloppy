@@ -1,5 +1,5 @@
-import type { ApprovalMode } from "../../../session/types";
 import type { PluginRuntimeContext, SessionRuntimePlugin } from "../../../session/plugins";
+import type { ApprovalMode } from "../../../session/types";
 
 export const AUTONOMY_PLUGIN_ID = "autonomy";
 

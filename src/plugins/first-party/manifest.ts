@@ -30,8 +30,7 @@ export const FIRST_PARTY_PLUGIN_MANIFEST = [
     id: "audit",
     version: "1.0.0",
     defaultEnabled: false,
-    description:
-      "Opt-in JSONL audit event log (plugins.audit or SLOPPY_EVENT_LOG / --event-log).",
+    description: "Opt-in JSONL audit event log (plugins.audit or SLOPPY_EVENT_LOG / --event-log).",
   },
   {
     id: "autonomy",

@@ -36,10 +36,10 @@ export function createAuditEventBus(
   });
 }
 
-export { createAgentEventBus } from "../../../session/event-bus";
 export type {
   AgentEventActor,
   AgentEventBus,
   ToolEventEnricher,
 } from "../../../session/event-bus";
+export { createAgentEventBus } from "../../../session/event-bus";
 export { isAuditPluginEnabled, resolveAuditLogPath } from "./enable";

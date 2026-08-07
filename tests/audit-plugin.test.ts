@@ -3,7 +3,11 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createAuditEventBus, isAuditPluginEnabled, resolveAuditLogPath } from "../src/plugins/first-party/audit/bus";
+import {
+  createAuditEventBus,
+  isAuditPluginEnabled,
+  resolveAuditLogPath,
+} from "../src/plugins/first-party/audit/bus";
 import { createAuditPlugin } from "../src/plugins/first-party/audit/session";
 import { isFirstPartyPluginEnabled } from "../src/plugins/first-party/manifest";
 import { createFirstPartySessionPlugins } from "../src/plugins/first-party/session-facets";
