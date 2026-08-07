@@ -154,11 +154,12 @@ describe("CustomEditor", () => {
     const editor = createEditor();
     expect(editor.render(40)[0]).toContain("\x1b[2m");
 
+    // Plan mode was removed; labels stay on the default dim frame.
     editor.setModeLabel("plan");
     const planLines = editor.render(40);
-    expect(planLines[0]).toContain("\x1b[38;5;43m");
-    expect(planLines[1]).toContain("\x1b[38;5;43m│");
-    expect(planLines[2]).toContain("\x1b[38;5;43m");
+    expect(planLines[0]).toContain("\x1b[2m");
+    expect(planLines[1]).toContain("\x1b[2m│");
+    expect(planLines[2]).toContain("\x1b[2m");
 
     editor.setModeLabel("default");
     editor.setApprovalMode("auto");

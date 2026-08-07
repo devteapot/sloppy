@@ -70,8 +70,7 @@ export const FIRST_PARTY_PLUGIN_MANIFEST = [
     id: "browser",
     version: "1.0.0",
     defaultEnabled: false,
-    description:
-      "SIMULATED: fake browser navigate/screenshot state for demos (no real browser).",
+    description: "SIMULATED: fake browser navigate/screenshot state for demos (no real browser).",
     providerIds: ["browser"],
   },
   {

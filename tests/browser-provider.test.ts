@@ -44,7 +44,7 @@ describe("BrowserProvider", () => {
         viewport: { width: 1024, height: 768 },
         simulated: true,
       });
-      expect(session.summary).toContain("SIMULATED");
+      expect(session.meta?.summary).toContain("SIMULATED");
       expect(provider.server.name).toBe("Browser (simulated)");
       expect(session.affordances?.map((affordance) => affordance.action)).toEqual([
         "navigate",

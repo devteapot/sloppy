@@ -138,7 +138,8 @@ describe("TUI client contribution mapping", () => {
     expect(matchSlashEntries("/persistent-goal:go", 8, next.plugins)[0]?.entry.name).toBe(
       "persistent-goal:goal",
     );
-    expect(matchSlashEntries("/qc")[0]?.entry.name).toBe("queue-cancel");
+    expect(matchSlashEntries("/queue-ca")[0]?.entry.name).toBe("queue-cancel");
+    expect(matchSlashEntries("/queue-cl")[0]?.entry.name).toBe("queue-clear");
   });
 
   test("builds highlighted slash autocomplete suggestions from built-ins and plugins", async () => {
@@ -183,7 +184,7 @@ describe("TUI client contribution mapping", () => {
     );
     expect(applied.lines[0]).toBe("/verbosity ");
 
-    const plugin = await provider.getSuggestions(["/cu"], 0, 3, {
+    const plugin = await provider.getSuggestions(["/custom-plugin:cu"], 0, 16, {
       signal: new AbortController().signal,
     });
     expect(plugin?.items[0]?.value).toBe("custom-plugin:custom");
@@ -201,7 +202,7 @@ describe("TUI client contribution mapping", () => {
       ]),
     );
     expect(
-      await unavailableProvider.getSuggestions(["/cu"], 0, 3, {
+      await unavailableProvider.getSuggestions(["/custom-plugin:cu"], 0, 16, {
         signal: new AbortController().signal,
       }),
     ).toBeNull();
@@ -734,9 +735,9 @@ describe("TUI client contribution mapping", () => {
     expect(buildSlashEntries().find((entry) => entry.name === "clear")?.description).toContain(
       "composer",
     );
-    expect(buildSlashEntries().find((entry) => entry.name === "queue-clear")?.description).toContain(
-      "queued",
-    );
+    expect(
+      buildSlashEntries().find((entry) => entry.name === "queue-clear")?.description,
+    ).toContain("queued");
   });
 
   test("wires persistent-goal lifecycle verbs on builtin and plugin slash forms", () => {
@@ -759,13 +760,14 @@ describe("TUI client contribution mapping", () => {
         {
           id: "persistent-goal",
           version: "1.0.0",
-          status: "active",
+          status: "active" as const,
           description: "Persistent long-running session objective controls.",
           ui: {
             actions: [
               {
                 id: "goal:create",
                 label: "Create goal",
+                description: "Create a persistent session goal",
                 command: "create",
                 available: true,
                 argument: { name: "objective", required: true, param: "objective" },
@@ -781,22 +783,27 @@ describe("TUI client contribution mapping", () => {
               {
                 id: "goal:pause",
                 label: "Pause goal",
+                description: "Pause automatic goal continuation",
                 command: "pause",
                 available: true,
               },
               {
                 id: "goal:complete",
                 label: "Complete goal",
+                description: "Mark the active goal complete",
                 command: "complete",
                 available: true,
               },
               {
                 id: "goal:clear",
                 label: "Clear goal",
+                description: "Clear the active goal state",
                 command: "clear",
                 available: true,
               },
             ],
+            notifications: [],
+            indicators: [],
           },
         },
       ],

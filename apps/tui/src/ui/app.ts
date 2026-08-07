@@ -201,11 +201,15 @@ export class AppUi {
     if (command.type === "queue_clear") {
       const result = await this.client.clearQueuedMessages();
       const cancelled =
-        result.data && typeof result.data === "object" && Array.isArray((result.data as { cancelled?: unknown }).cancelled)
+        result.data &&
+        typeof result.data === "object" &&
+        Array.isArray((result.data as { cancelled?: unknown }).cancelled)
           ? ((result.data as { cancelled: string[] }).cancelled?.length ?? 0)
           : 0;
       this.setNotice(
-        cancelled > 0 ? `Discarded ${cancelled} queued message${cancelled === 1 ? "" : "s"}.` : "Queue is empty.",
+        cancelled > 0
+          ? `Discarded ${cancelled} queued message${cancelled === 1 ? "" : "s"}.`
+          : "Queue is empty.",
       );
       return;
     }
