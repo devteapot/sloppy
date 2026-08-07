@@ -44,6 +44,10 @@ Rebuild the Sloppy runtime on pi-mono:
 - New models and provider quirks largely arrive with pi-ai upgrades.
 - SLOP projection, policy/approvals, plugins, and Session/Supervisor remain
   first-party responsibilities.
+- OpenAI Codex subscription auth stays Sloppy-owned via the Codex CLI
+  `~/.codex/auth.json` store; `PiLlmAdapter` resolves that token and streams
+  through pi-ai's `openai-codex-responses` API (pi's Models OAuth store is not
+  required for Codex profiles).
 - Tests that previously asserted concrete adapter class names must target the
   pi-backed factory and stream behavior instead.
 - Catalog freshness may still need a later models.dev overlay; that is additive
