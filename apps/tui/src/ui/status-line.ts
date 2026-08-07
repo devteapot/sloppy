@@ -82,7 +82,8 @@ export function turnStatusLabel(snapshot: SessionViewSnapshot): string {
     return "Awaiting approval";
   }
   if (state === "error") {
-    return "Error";
+    const detail = snapshot.turn.lastError ?? snapshot.session.lastError;
+    return detail ? `Error: ${singleLineText(detail)}` : "Error";
   }
   if (state === "running") {
     if (snapshot.turn.phase === "model") {

@@ -130,6 +130,7 @@ export function resolvePiModel(config: LlmAdapterConfig): Model<string> {
   const maxTokens = config.maxOutputTokens ?? catalogModel?.maxTokens ?? 16_384;
 
   const model = {
+    ...(catalogModel ?? {}),
     id: config.model,
     name: catalogModel?.name ?? config.model,
     api,
@@ -145,6 +146,18 @@ export function resolvePiModel(config: LlmAdapterConfig): Model<string> {
       ...(config.headers ?? {}),
     },
   } as Model<string>;
+
+  // For openai-codex, Sloppy config historically used .../codex while pi's
+  // catalog uses .../backend-api. Prefer the catalog base when the override is
+  // only the official Codex path variant so URL helpers stay canonical.
+  if (
+    config.protocol === "openai-codex" &&
+    catalogModel &&
+    (!config.baseUrl ||
+      config.baseUrl.replace(/\/+$/, "") === "https://chatgpt.com/backend-api/codex")
+  ) {
+    model.baseUrl = catalogModel.baseUrl;
+  }
 
   if (api === "openai-completions" && config.compat) {
     const thinkingFormat =

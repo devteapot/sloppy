@@ -1,6 +1,8 @@
 import { isContextOverflow, type Model } from "@earendil-works/pi-ai";
+import { streamSimple as streamOpenAICodexSimple } from "@earendil-works/pi-ai/api/openai-codex-responses";
 
 import { type LlmAdapterConfig, resolveEnforcedMaxOutputTokens } from "../llm/adapter-config";
+import { resolveCodexCredentials } from "../llm/openai-codex-auth";
 import {
   LlmAbortError,
   type LlmAdapter,
@@ -35,17 +37,25 @@ function thinkingLevelFromConfig(
 /**
  * Production LlmAdapter backed by pi-ai Models.streamSimple.
  * Replaces the hand-written Anthropic/Gemini/OpenAI protocol clients.
+ *
+ * OpenAI Codex keeps Sloppy-owned `~/.codex/auth.json` resolution: pi's Models
+ * collection expects a pi OAuth credential store, so Codex streams go through
+ * the openai-codex-responses API with a Codex CLI access token.
  */
 export class PiLlmAdapter implements LlmAdapter {
   readonly runtimeDescriptor: LlmRuntimeDescriptor;
   readonly model: Model<string>;
   private readonly apiKey?: string;
   private readonly thinkingLevel?: ReturnType<typeof thinkingLevelFromConfig>;
+  private readonly protocol: LlmAdapterConfig["protocol"];
+  private readonly codexAuthPath?: string;
 
   constructor(config: LlmAdapterConfig) {
     this.model = resolvePiModel(config);
     this.apiKey = config.apiKey;
     this.thinkingLevel = thinkingLevelFromConfig(config);
+    this.protocol = config.protocol;
+    this.codexAuthPath = config.codexAuthPath;
     this.runtimeDescriptor = {
       endpointId: config.endpointId,
       protocol: config.protocol,
@@ -57,14 +67,21 @@ export class PiLlmAdapter implements LlmAdapter {
   }
 
   async chat(options: LlmChatOptions): Promise<LlmResponse> {
-    const models = getSharedPiModels();
     const context = chatOptionsToContext(options);
-    const stream = models.streamSimple(this.model, context, {
-      apiKey: this.apiKey,
+    const reasoning = this.thinkingLevel === "off" ? undefined : this.thinkingLevel;
+    const streamOptions = {
       signal: options.signal,
       maxTokens: options.maxTokens,
-      reasoning: this.thinkingLevel === "off" ? undefined : this.thinkingLevel,
-    });
+      reasoning,
+    };
+
+    const stream =
+      this.protocol === "openai-codex"
+        ? await this.openCodexStream(context, streamOptions)
+        : getSharedPiModels().streamSimple(this.model, context, {
+            ...streamOptions,
+            apiKey: this.apiKey,
+          });
 
     let lastText = "";
     for await (const event of stream) {
@@ -112,5 +129,37 @@ export class PiLlmAdapter implements LlmAdapter {
       tokens: Math.ceil(text.length / 4),
       source: "local",
     };
+  }
+
+  private async openCodexStream(
+    context: ReturnType<typeof chatOptionsToContext>,
+    streamOptions: {
+      signal?: AbortSignal;
+      maxTokens?: number;
+      reasoning?: Exclude<ReturnType<typeof thinkingLevelFromConfig>, "off">;
+    },
+  ) {
+    try {
+      const credentials = await resolveCodexCredentials({
+        authPath: this.codexAuthPath,
+        signal: streamOptions.signal,
+      });
+      return streamOpenAICodexSimple(this.model as Model<"openai-codex-responses">, context, {
+        ...streamOptions,
+        apiKey: credentials.accessToken,
+      });
+    } catch (error) {
+      if (error instanceof LlmAbortError || streamOptions.signal?.aborted) {
+        throw new LlmAbortError(error instanceof Error ? error.message : undefined);
+      }
+      throw new LlmRequestError(
+        error instanceof Error ? error.message : "Failed to resolve OpenAI Codex credentials.",
+        {
+          code: "authentication",
+          retryable: false,
+          cause: error,
+        },
+      );
+    }
   }
 }

@@ -57,4 +57,23 @@ describe("PiLlmAdapter factory", () => {
     expect(adapter).toBeInstanceOf(PiLlmAdapter);
     expect(adapter.runtimeDescriptor?.protocol).toBe("anthropic-messages");
   });
+
+  test("openai-codex resolves Codex CLI auth instead of pi's empty oauth store", async () => {
+    const adapter = createLlmAdapter({
+      endpointId: "openai-codex",
+      protocol: "openai-codex",
+      authType: "codex",
+      model: "gpt-5.6-luna",
+      codexAuthPath: "/tmp/sloppy-missing-codex-auth.json",
+    });
+    expect(adapter).toBeInstanceOf(PiLlmAdapter);
+
+    await expect(
+      adapter.chat({
+        system: "test",
+        messages: [{ role: "user", content: [{ type: "text", text: "hi" }] }],
+        maxTokens: 128,
+      }),
+    ).rejects.toThrow(/No Codex auth file found|Codex auth/);
+  });
 });

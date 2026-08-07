@@ -16,6 +16,8 @@ export type LlmAdapterConfig = {
   thinking?: EffectiveThinkingConfig;
   apiKey?: string;
   authHint?: string;
+  /** Override path to the Codex CLI auth store (`~/.codex/auth.json` by default). */
+  codexAuthPath?: string;
   baseUrl?: string;
   headers?: Record<string, string>;
   hasSecretHeaders?: boolean;
