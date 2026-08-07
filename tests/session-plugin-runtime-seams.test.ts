@@ -174,8 +174,11 @@ describe("Session Plugin runtime seams", () => {
       await runtime.start();
       await consumer.connect();
       const plugins = await consumer.query("/plugins", 2);
-      expect(plugins.children?.map((child) => child.id)).toEqual(["voice"]);
-      expect(plugins.children?.[0]?.properties?.session_paths).toEqual(["/conversation"]);
+      const pluginIds = plugins.children?.map((child) => child.id) ?? [];
+      expect(pluginIds).toContain("voice");
+      expect(pluginIds).toContain("autonomy");
+      const voicePlugin = plugins.children?.find((child) => child.id === "voice");
+      expect(voicePlugin?.properties?.session_paths).toEqual(["/conversation"]);
 
       const requested = await consumer.invoke("/conversation", "start_listening", {
         mode: "single_turn",

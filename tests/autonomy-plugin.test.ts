@@ -29,6 +29,20 @@ function createContext(store: SessionStore): PluginRuntimeContext {
     queryProvider: async () => {
       throw new Error("unused");
     },
+    transientState: {
+      read: () => undefined,
+      replace: () => undefined,
+      update: () => undefined,
+      clear: () => undefined,
+    },
+    approvals: {
+      request: () => ({ status: "approval_required", approvalId: "approval-test" }),
+      cancel: () => true,
+    },
+    turns: {
+      submit: () => ({ status: "started", turnId: "turn" }),
+      drainQueue: () => undefined,
+    },
     startTurn: () => ({ status: "started", turnId: "turn" }),
     queueTurn: () => ({ status: "queued", queuedMessageId: "q", position: 1 }),
     drainQueue: () => undefined,
@@ -77,7 +91,7 @@ describe("autonomy plugin", () => {
   test("when autonomy is disabled, setApprovalMode(auto) is rejected and auto drain is skipped", async () => {
     const store = createStore();
     store.setApprovalMode("normal");
-    const plugins = new SessionPluginManager([], createContext(store));
+    const plugins = new SessionPluginManager([], () => createContext(store));
     const turns = new TurnCoordinator({
       store,
       plugins,
