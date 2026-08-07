@@ -456,7 +456,7 @@ export class AppUi {
         ? `Secure store: ${this.snapshot.llm.secureStoreKind ?? "unknown"} (${this.snapshot.llm.secureStoreStatus})`
         : undefined,
     ]
-      .filter((part): part is string => Boolean(part && part.trim()))
+      .filter((part): part is string => Boolean(part?.trim()))
       .join(" — ");
     this.setNotice(status);
     const commands = buildSetupPaletteCommands(this.snapshot);
