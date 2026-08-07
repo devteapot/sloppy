@@ -43,6 +43,7 @@ Current checked-in implementation includes:
   - `terminal`
   - `filesystem`
   - `memory`
+  - `repl`
   - `skills`
   - `meta-runtime`
   - `browser`
@@ -215,7 +216,8 @@ The runtime now ships with a broader first-party provider surface beyond termina
 These providers are currently implemented as in-process SLOP providers:
 
 - `memory` for persistent recall-like state, search, compaction, and approval-gated destructive clears
-- `skills` for skill-based progressive skill loading (`skill_view`), supporting files, nested `metadata.sloppy`, agent-managed skill edits (`skill_manage`), proposed skill activation, and approval-gated persistent workspace/global writes
+- `repl` for a persistent TypeScript/JavaScript REPL (Bun worker + `node:vm`) with namespace/history state, optional host-bridge calls, and approval-gated executable skill installs
+- `skills` for skill-based progressive skill loading (`skill_view`), supporting files, nested `metadata.sloppy` (including optional `executable` modules), agent-managed skill edits (`skill_manage`), proposed skill activation, and approval-gated persistent workspace/global writes
 - `meta-runtime` for evolving internal agent-to-agent topology through SLOP state, including typed route dispatch to delegated agents or messaging channels, route matchers over envelope body/topic/channel/metadata, topology proposals, experiment/evaluation records, per-profile/per-agent skill-version context for routed children, scoped persistence, and child capability-mask enforcement. Runtime architect prompts, repair/triage playbooks, automatic evidence scoring, and reusable topology pattern authoring should be expressed as skills over this state rather than long-term provider policy.
 - `browser` for SIMULATED tab/history/screenshot stubs (no real browser; opt-in)
 - `web` for search/read operations plus browsed-history state
@@ -766,7 +768,7 @@ Profiles can still include `reasoningEffort` (`none`, `minimal`, `low`,
 that expose OpenAI-style reasoning controls. Prefer protocol-specific
 `thinking` blocks for new config.
 
-First-party plugins default to the lean core: `apps`, `terminal`, `filesystem`, and `autonomy` (approval-mode product surface). Plugins can also contribute typed runtime services, deliberate SLOP provider/session projections, extension events, client-agnostic commands and presentation contributions, policy rules, audit metadata, doctor checks, startup subprocess probes, and supervisor summaries. Other provider/session plugins (`persistent-goal`, `plan-mode`, `audit`, `memory`, `skills`, `web`, `browser`, `cron`, `messaging`, `vision`, `delegation`, `meta-runtime`, `spec`, `mcp`, `workspaces`, `a2a`) are opt-in. Enable and configure them in `.sloppy/config.yaml`:
+First-party plugins default to the lean core: `apps`, `terminal`, `filesystem`, and `autonomy` (approval-mode product surface). Plugins can also contribute typed runtime services, deliberate SLOP provider/session projections, extension events, client-agnostic commands and presentation contributions, policy rules, audit metadata, doctor checks, startup subprocess probes, and supervisor summaries. Other provider/session plugins (`persistent-goal`, `plan-mode`, `audit`, `memory`, `repl`, `harness`, `skills`, `web`, `browser`, `cron`, `messaging`, `vision`, `delegation`, `meta-runtime`, `spec`, `mcp`, `workspaces`, `a2a`) are opt-in. Enable and configure them in `.sloppy/config.yaml`:
 
 ```yaml
 plugins:
@@ -778,6 +780,11 @@ plugins:
   autonomy:
     enabled: true
   memory:
+    enabled: true
+  repl:
+    enabled: true
+    hostBridge: false
+  harness:
     enabled: true
   web:
     enabled: true
