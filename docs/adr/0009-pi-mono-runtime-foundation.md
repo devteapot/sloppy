@@ -34,9 +34,11 @@ Rebuild the Sloppy runtime on pi-mono:
    affordance tools, ephemeral `<slop-state>` injection, approvals, and the
    typed Session/Supervisor APIs remain Sloppy-owned.
 4. Hand-written Anthropic/Gemini/OpenAI/Codex adapter modules are removed.
-5. Sloppy config/profile/credential management remains the source of truth for
-   which endpoint, model, and secrets a Session uses; those resolve into pi
-   `Model` instances and stream options.
+5. **Provider auth is pi-primary for requests**: Sloppy profiles still select
+   endpoint/model and resolve secrets (Keychain / env / Codex CLI
+   `~/.codex/auth.json`), then seed a shared pi `CredentialStore`. All turns —
+   including Codex — authenticate through `Models.streamSimple` /
+   `Models.getAuth` (no raw protocol bypass).
 
 ## Consequences
 
@@ -44,11 +46,22 @@ Rebuild the Sloppy runtime on pi-mono:
 - New models and provider quirks largely arrive with pi-ai upgrades.
 - SLOP projection, policy/approvals, plugins, and Session/Supervisor remain
   first-party responsibilities.
-- OpenAI Codex subscription auth stays Sloppy-owned via the Codex CLI
-  `~/.codex/auth.json` store; `PiLlmAdapter` resolves that token and streams
-  through pi-ai's `openai-codex-responses` API (pi's Models OAuth store is not
-  required for Codex profiles).
+- Sloppy profile/lease UX remains; live request auth and oauth refresh go
+  through pi Models over `SloppyPiCredentialStore` (Codex CLI file-backed
+  oauth, API keys seeded from profile resolution).
 - Tests that previously asserted concrete adapter class names must target the
   pi-backed factory and stream behavior instead.
 - Catalog freshness may still need a later models.dev overlay; that is additive
   on top of pi-ai, not a reason to keep custom adapters.
+
+## Remaining dual-system seams (follow-ups)
+
+Still Sloppy-owned or half-migrated after this auth bridge:
+
+- Always-on `LlmAdapter.chat` ↔ stream reconstruction (`stream-bridge`) for
+  resilience wrappers and test doubles
+- Hand-maintained `src/llm/catalog.ts` vs pi provider catalogs
+- Sloppy compaction / token estimates vs unused pi harness compaction
+- Thinking config mapping vs pi thinking levels
+- `ResilientLlmAdapter` vs pi `retryAssistantCall`
+- Fresh `Agent` per outer iteration vs long-lived pi Agent + steer queues

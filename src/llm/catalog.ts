@@ -56,7 +56,8 @@ export const DEFAULT_LLM_ENDPOINTS: Record<string, BuiltInLlmEndpoint> = {
   "openai-codex": {
     label: "OpenAI Codex",
     protocol: "openai-codex",
-    baseUrl: "https://chatgpt.com/backend-api/codex",
+    // Match pi-ai's openai-codex catalog; URL helpers append /codex/responses.
+    baseUrl: "https://chatgpt.com/backend-api",
     auth: { type: "codex" },
     defaultModel: "gpt-5.6-sol",
     models: {

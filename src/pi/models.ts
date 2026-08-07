@@ -8,6 +8,8 @@ import { xaiProvider } from "@earendil-works/pi-ai/providers/xai";
 import type { LlmProtocol } from "../config/schema";
 import type { LlmAdapterConfig } from "../llm/adapter-config";
 
+import { SloppyPiCredentialStore } from "./credential-store";
+
 const ZERO_COST = {
   input: 0,
   output: 0,
@@ -16,6 +18,7 @@ const ZERO_COST = {
 };
 
 let sharedModels: Models | null = null;
+let sharedCredentialStore: SloppyPiCredentialStore | null = null;
 
 function builtInProviders(): Provider[] {
   return [
@@ -28,17 +31,31 @@ function builtInProviders(): Provider[] {
   ];
 }
 
+/** Shared pi credential store fed by Sloppy profile / Codex CLI auth. */
+export function getSharedPiCredentialStore(): SloppyPiCredentialStore {
+  if (!sharedCredentialStore) {
+    sharedCredentialStore = new SloppyPiCredentialStore();
+  }
+  return sharedCredentialStore;
+}
+
 /** Shared pi Models registry with first-party providers registered once. */
 export function getSharedPiModels(): Models {
   if (sharedModels) {
     return sharedModels;
   }
-  const models = createModels();
+  const models = createModels({ credentials: getSharedPiCredentialStore() });
   for (const provider of builtInProviders()) {
     models.setProvider(provider);
   }
   sharedModels = models;
   return models;
+}
+
+/** Test helper: drop shared Models/credential state between cases. */
+export function resetSharedPiModelsForTests(): void {
+  sharedModels = null;
+  sharedCredentialStore = null;
 }
 
 export function protocolToPiApi(protocol: LlmProtocol): Model<string>["api"] {
@@ -103,6 +120,15 @@ function defaultBaseUrl(protocol: LlmProtocol, endpointId: string): string {
   }
 }
 
+function isOfficialCodexBaseUrl(baseUrl: string | undefined): boolean {
+  if (!baseUrl) return true;
+  const normalized = baseUrl.replace(/\/+$/, "");
+  return (
+    normalized === "https://chatgpt.com/backend-api" ||
+    normalized === "https://chatgpt.com/backend-api/codex"
+  );
+}
+
 /**
  * Resolve a pi Model for a Sloppy LLM adapter config.
  * Prefers catalog entries from registered providers; falls back to an explicit
@@ -113,10 +139,15 @@ export function resolvePiModel(config: LlmAdapterConfig): Model<string> {
   const providerId = endpointIdToPiProvider(config.endpointId, config.protocol);
   const catalogModel = models.getModel(providerId, config.model);
   const api = protocolToPiApi(config.protocol);
-  const baseUrl =
-    config.baseUrl ?? catalogModel?.baseUrl ?? defaultBaseUrl(config.protocol, config.endpointId);
 
-  if (catalogModel && !config.baseUrl && catalogModel.api === api) {
+  // Prefer pi catalog entries when Sloppy only restates the official Codex URL.
+  if (
+    catalogModel &&
+    catalogModel.api === api &&
+    (config.protocol !== "openai-codex"
+      ? !config.baseUrl || config.baseUrl === catalogModel.baseUrl
+      : isOfficialCodexBaseUrl(config.baseUrl))
+  ) {
     return {
       ...catalogModel,
       headers: {
@@ -125,6 +156,13 @@ export function resolvePiModel(config: LlmAdapterConfig): Model<string> {
       },
     } as Model<string>;
   }
+
+  const baseUrl =
+    config.protocol === "openai-codex" && isOfficialCodexBaseUrl(config.baseUrl)
+      ? (catalogModel?.baseUrl ?? defaultBaseUrl(config.protocol, config.endpointId))
+      : (config.baseUrl ??
+        catalogModel?.baseUrl ??
+        defaultBaseUrl(config.protocol, config.endpointId));
 
   const contextWindow = catalogModel?.contextWindow ?? 128_000;
   const maxTokens = config.maxOutputTokens ?? catalogModel?.maxTokens ?? 16_384;
@@ -146,18 +184,6 @@ export function resolvePiModel(config: LlmAdapterConfig): Model<string> {
       ...(config.headers ?? {}),
     },
   } as Model<string>;
-
-  // For openai-codex, Sloppy config historically used .../codex while pi's
-  // catalog uses .../backend-api. Prefer the catalog base when the override is
-  // only the official Codex path variant so URL helpers stay canonical.
-  if (
-    config.protocol === "openai-codex" &&
-    catalogModel &&
-    (!config.baseUrl ||
-      config.baseUrl.replace(/\/+$/, "") === "https://chatgpt.com/backend-api/codex")
-  ) {
-    model.baseUrl = catalogModel.baseUrl;
-  }
 
   if (api === "openai-completions" && config.compat) {
     const thinkingFormat =

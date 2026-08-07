@@ -408,9 +408,7 @@ describe("loadConfig", () => {
       model: "gpt-5.6-sol",
       reasoningEffort: "max",
     });
-    expect(config.llm.endpoints["openai-codex"]?.baseUrl).toBe(
-      "https://chatgpt.com/backend-api/codex",
-    );
+    expect(config.llm.endpoints["openai-codex"]?.baseUrl).toBe("https://chatgpt.com/backend-api");
     expect(config.llm.endpoints["openai-codex"]?.auth).toEqual({ type: "codex" });
   });
 
