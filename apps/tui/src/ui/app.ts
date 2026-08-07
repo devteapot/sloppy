@@ -484,15 +484,38 @@ export class AppUi {
   }
 
   private async setApprovalMode(mode: ApprovalMode | "show" | "toggle"): Promise<void> {
-    const current = this.snapshot?.approvalMode ?? "normal";
-    if (mode === "show") {
-      this.setNotice(`Approval mode: ${current}`);
+    const autonomy = this.snapshot?.plugins.find((plugin) => plugin.id === "autonomy");
+    if (!autonomy) {
+      this.setNotice("enable plugins.autonomy");
       return;
     }
-    const next = mode === "toggle" ? (current === "auto" ? "normal" : "auto") : mode;
-    await this.client.setApprovalMode(next);
-    this.setNotice(`Approval mode: ${next}`);
-    this.editor.setApprovalMode(next);
+
+    const current = this.snapshot?.approvalMode ?? "normal";
+    try {
+      if (mode === "show") {
+        const result = await this.client.invokePlugin("autonomy", "show");
+        const data =
+          result.data && typeof result.data === "object"
+            ? (result.data as { mode?: string })
+            : undefined;
+        this.setNotice(`Approval mode: ${data?.mode ?? current}`);
+        return;
+      }
+
+      const next = mode === "toggle" ? (current === "auto" ? "normal" : "auto") : mode;
+      const command = mode === "toggle" ? "toggle" : "set_mode";
+      const params = mode === "toggle" ? undefined : { mode: next };
+      const result = await this.client.invokePlugin("autonomy", command, params);
+      const data =
+        result.data && typeof result.data === "object"
+          ? (result.data as { mode?: ApprovalMode })
+          : undefined;
+      const applied = data?.mode ?? next;
+      this.setNotice(`Approval mode: ${applied}`);
+      this.editor.setApprovalMode(applied);
+    } catch (error) {
+      this.setNotice(error instanceof Error ? error.message : String(error));
+    }
   }
 
   private async reloadConfig(target: "session" | "supervisor"): Promise<void> {

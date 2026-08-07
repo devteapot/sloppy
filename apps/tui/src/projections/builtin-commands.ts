@@ -124,7 +124,7 @@ export const BUILTIN_COMMAND_SPECS: BuiltinCommandSpec[] = [
     name: "approval",
     aliases: ["approval-mode"],
     signature: "[normal|auto|toggle]",
-    description: "Show or set the session approval mode",
+    description: "Show or set the session approval mode (via plugins.autonomy)",
     parse: parseApprovalCommand,
     palette: [
       {

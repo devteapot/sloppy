@@ -32,6 +32,10 @@ function createContext(): { ctx: PluginRuntimeContext; store: SessionStore } {
       throw new Error("queueTurn unused");
     },
     drainQueue: () => {},
+    setApprovalMode: (mode) => {
+      store.setApprovalMode(mode);
+      return { mode };
+    },
     audit: () => {},
   };
   return { ctx, store };

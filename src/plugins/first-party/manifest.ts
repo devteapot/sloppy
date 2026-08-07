@@ -1,4 +1,5 @@
 import type { SloppyConfig } from "../../config/schema";
+import { isAuditPluginEnabled } from "./audit/enable";
 
 export type FirstPartyPluginMetadata = {
   id: keyof SloppyConfig["plugins"] & string;
@@ -24,6 +25,20 @@ export const FIRST_PARTY_PLUGIN_MANIFEST = [
     description:
       "Opt-in planning-first session mode (soft guidance over /plan; not a mutation hard-block).",
     extensionNamespaces: ["plan"],
+  },
+  {
+    id: "audit",
+    version: "1.0.0",
+    defaultEnabled: false,
+    description:
+      "Opt-in JSONL audit event log (plugins.audit or SLOPPY_EVENT_LOG / --event-log).",
+  },
+  {
+    id: "autonomy",
+    version: "1.0.0",
+    defaultEnabled: true,
+    description:
+      "Session approval-mode product surface (normal/auto). Enabled by default per ADR 0008.",
   },
   {
     id: "apps",
@@ -158,6 +173,9 @@ export function isFirstPartyPluginEnabled(
   config: SloppyConfig,
   plugin: FirstPartyPluginMetadata,
 ): boolean {
+  if (plugin.id === "audit") {
+    return isAuditPluginEnabled(config);
+  }
   return config.plugins[plugin.id]?.enabled ?? plugin.defaultEnabled;
 }
 

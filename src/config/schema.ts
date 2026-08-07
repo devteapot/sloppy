@@ -367,6 +367,23 @@ const planModePluginConfigSchema = z
     enabled: false,
   });
 
+const auditPluginConfigSchema = z
+  .object({
+    enabled: z.boolean().default(false),
+    logPath: z.string().trim().min(1).optional(),
+  })
+  .default({
+    enabled: false,
+  });
+
+const autonomyPluginConfigSchema = z
+  .object({
+    enabled: z.boolean().default(true),
+  })
+  .default({
+    enabled: true,
+  });
+
 const appsPluginConfigSchema = z
   .object({
     enabled: z.boolean().default(true),
@@ -566,6 +583,8 @@ const pluginsConfigSchema = z.preprocess(
   z.object({
     "persistent-goal": persistentGoalPluginConfigSchema,
     "plan-mode": planModePluginConfigSchema,
+    audit: auditPluginConfigSchema,
+    autonomy: autonomyPluginConfigSchema,
     apps: appsPluginConfigSchema,
     terminal: terminalPluginConfigSchema,
     filesystem: filesystemPluginConfigSchema,

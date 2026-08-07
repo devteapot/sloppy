@@ -108,7 +108,7 @@ function makeStore() {
   });
 }
 
-function makePlugins(plugins: SessionRuntimePlugin[] = []) {
+function makePlugins(plugins: SessionRuntimePlugin[] = [{ id: "autonomy", version: "1.0.0" }]) {
   const store = makeStore();
   const ctx: PluginRuntimeContext = {
     config: () => createTestConfig(),
@@ -121,6 +121,10 @@ function makePlugins(plugins: SessionRuntimePlugin[] = []) {
     startTurn: () => ({ status: "started", turnId: "turn-test" }),
     queueTurn: () => ({ status: "queued", queuedMessageId: "queued-test", position: 1 }),
     drainQueue: () => undefined,
+    setApprovalMode: (mode) => {
+      store.setApprovalMode(mode);
+      return { mode };
+    },
     audit: () => undefined,
   };
   return new SessionPluginManager(plugins, ctx);

@@ -1,6 +1,8 @@
 import type { SloppyConfig } from "../../config/schema";
 import type { ToolEventEnricher } from "../../session/event-bus";
 import type { SessionRuntimePlugin } from "../../session/plugins";
+import { createAuditPlugin } from "./audit/session";
+import { createAutonomyPlugin } from "./autonomy/session";
 import { createDelegationWaitTool } from "./delegation/runtime/wait-tool";
 import { filesystemToolEventEnricher } from "./filesystem/audit";
 import {
@@ -34,6 +36,12 @@ export function createFirstPartySessionPlugins(config: SloppyConfig): SessionRun
     }
     if (plugin.id === "plan-mode") {
       return createPlanModePlugin();
+    }
+    if (plugin.id === "audit") {
+      return createAuditPlugin();
+    }
+    if (plugin.id === "autonomy") {
+      return createAutonomyPlugin();
     }
     if (plugin.id === "delegation") {
       return {

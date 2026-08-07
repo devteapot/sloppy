@@ -532,7 +532,8 @@ bun run runtime:smoke -- --mode acp --acp-adapter claude
 
 Add `--event-log /path/to/events.jsonl` or set `SLOPPY_EVENT_LOG` to capture a
 JSONL audit trail of runtime events such as topology proposals, route dispatch,
-tool calls, provider task changes, and approvals.
+tool calls, provider task changes, and approvals. Either path also enables the
+opt-in `audit` session plugin (`plugins.audit.enabled` / `plugins.audit.logPath`).
 
 For CLI single-shot diagnostics, set `SLOPPY_CLI_METRICS_PATH` to write a
 best-effort JSON summary of the run from session state. Metrics write failures
@@ -765,11 +766,16 @@ Profiles can still include `reasoningEffort` (`none`, `minimal`, `low`,
 that expose OpenAI-style reasoning controls. Prefer protocol-specific
 `thinking` blocks for new config.
 
-First-party plugins default to the lean core: `apps`, `terminal`, and `filesystem`. Plugins can also contribute typed runtime services, deliberate SLOP provider/session projections, extension events, client-agnostic commands and presentation contributions, policy rules, audit metadata, doctor checks, startup subprocess probes, and supervisor summaries. Other provider/session plugins (`persistent-goal`, `memory`, `skills`, `web`, `browser`, `cron`, `messaging`, `vision`, `delegation`, `meta-runtime`, `spec`, `mcp`, `workspaces`, `a2a`) are opt-in. Enable and configure them in `.sloppy/config.yaml`:
+First-party plugins default to the lean core: `apps`, `terminal`, `filesystem`, and `autonomy` (approval-mode product surface). Plugins can also contribute typed runtime services, deliberate SLOP provider/session projections, extension events, client-agnostic commands and presentation contributions, policy rules, audit metadata, doctor checks, startup subprocess probes, and supervisor summaries. Other provider/session plugins (`persistent-goal`, `plan-mode`, `audit`, `memory`, `skills`, `web`, `browser`, `cron`, `messaging`, `vision`, `delegation`, `meta-runtime`, `spec`, `mcp`, `workspaces`, `a2a`) are opt-in. Enable and configure them in `.sloppy/config.yaml`:
 
 ```yaml
 plugins:
   persistent-goal:
+    enabled: true
+  audit:
+    enabled: true
+    logPath: /tmp/sloppy-events.jsonl
+  autonomy:
     enabled: true
   memory:
     enabled: true
@@ -1023,8 +1029,9 @@ Useful TUI slash commands:
 - `/session-new [--workspace-id id] [--project-id id] [--title text]` creates and switches to a supervised session.
 - `/session-switch <session-id>` switches the TUI to another supervised session.
 - `/session-stop <session-id>` stops a live supervised session while keeping it restorable.
-- `/runtime` shows supervised sessions with turn, goal, queue, approval, and task state. Shift+Tab toggles approval mode (normal/auto).
+- `/runtime` shows supervised sessions with turn, goal, queue, approval, and task state. Shift+Tab toggles approval mode (normal/auto) via the default-enabled `autonomy` plugin.
 - With `plugins.plan-mode.enabled: true`, `/plan-mode:plan [note]|exit|clear` enters or leaves planning-first mode (soft guidance via `/plan`, not a hard mutation block).
+- `/approval [normal|auto|toggle]` is a thin harness builtin that forwards to `plugins.autonomy` (also `/autonomy:approval`).
 - `/runtime refresh`, `/runtime export`, `/runtime inspect [proposal-id]`, `/runtime apply <proposal-id>`, and `/runtime revert <proposal-id>` query meta-runtime `/proposals` (or apply/revert a proposal), export a portable runtime bundle, and act on topology proposals.
 - `/query /llm 2` inspects the typed session snapshot; `/query <app-id>:/ 2` explicitly inspects a connected SLOP provider listed by the session.
 - `/invoke [app-id:]<path> <action> <json-object>` invokes a contextual affordance and opens the inspector with a status notice.

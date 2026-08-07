@@ -66,36 +66,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-async function checkAuditLogPath(eventLogPath: string | undefined): Promise<RuntimeDoctorCheck> {
-  const configuredPath = eventLogPath ?? process.env.SLOPPY_EVENT_LOG;
-  if (!configuredPath) {
-    return {
-      id: "audit-log",
-      status: "skipped",
-      summary: "No runtime audit log path configured.",
-    };
-  }
-
-  const path = resolve(configuredPath);
-  try {
-    await mkdir(dirname(path), { recursive: true });
-    const handle = await open(path, "a");
-    await handle.close();
-    return {
-      id: "audit-log",
-      status: "ok",
-      summary: `Runtime audit log is writable at ${path}.`,
-    };
-  } catch (error) {
-    return {
-      id: "audit-log",
-      status: "error",
-      summary: `Runtime audit log is not writable at ${path}.`,
-      detail: error instanceof Error ? error.message : String(error),
-    };
-  }
-}
-
 async function checkSocketPath(socketPath: string | undefined): Promise<RuntimeDoctorCheck> {
   if (!socketPath) {
     return {
@@ -422,7 +392,6 @@ export async function runRuntimeDoctor(
 
   const checks = await Promise.all([
     checkLlmProfile(config, options.credentialStore),
-    checkAuditLogPath(options.eventLogPath),
     checkSocketPath(options.socketPath),
     checkOpenAiCompatibleUrl(litellmUrl, timeoutMs, openAiEndpoint.authEnv),
     checkSessionPersistence(config, workspaceRoot),

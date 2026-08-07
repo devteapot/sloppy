@@ -52,11 +52,15 @@ Implemented:
 - above-composer turn status text rendered from the TUI human label mapper
 - boxed composer frame (no local interaction-mode chip; approval mode lives in the prompt gutter)
 - Shift+Tab toggles session approval mode between `normal` and `auto`
-- session approval mode with `/approval [normal|auto]`; the TUI invokes the
-  typed `approval.setMode` command and renders the session-owned mode
+- session approval mode with `/approval [normal|auto|toggle]`; the TUI keeps a
+  thin harness builtin that forwards to the default-enabled `autonomy` plugin
+  (`/autonomy:approval`), which drives core `approval.setMode` / Session-owned
+  mode (ADR 0008). Disable `plugins.autonomy` to clamp auto mode off.
 - optional first-party `plan-mode` plugin (disabled by default) owns extension-backed
   `/plan` state, `/plan-mode:plan` slash enter/exit/clear, and a status indicator;
   soft planning guidance only, not a mutation hard-block
+- optional first-party `audit` plugin (disabled by default) owns the JSONL event-log
+  sink; `SLOPPY_EVENT_LOG` / `--event-log` remain convenience enable paths
 - explicit verbosity commands: `/verbosity` reports the current presentation depth, while `/verbosity compact` and `/verbosity verbose` switch between the two modes
 - composer autocomplete for command-name-only slash completion from built-in
   commands and namespaced plugin action presentations whose server-computed

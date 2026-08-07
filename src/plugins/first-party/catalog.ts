@@ -58,6 +58,12 @@ export const FIRST_PARTY_PLUGINS: FirstPartyPluginDescriptor[] = [
     ...firstPartyPluginMetadata("plan-mode"),
   },
   {
+    ...firstPartyPluginMetadata("audit"),
+  },
+  {
+    ...firstPartyPluginMetadata("autonomy"),
+  },
+  {
     ...firstPartyPluginMetadata("apps"),
     createProviders: () => {
       const apps = new AppsProvider();

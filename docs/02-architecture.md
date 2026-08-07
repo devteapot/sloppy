@@ -135,9 +135,10 @@ queryable collection items rather than one opaque result array.
 
 Built-in capabilities ship as plugins, not privileged runtime branches. A plugin
 is the first-party package and catalog unit; each plugin contributes one or more
-providers and/or a session plugin. Optional plugins include `persistent-goal`,
-`memory`, `skills`, `web`, `browser`, `cron`, `messaging`, `vision`,
-`delegation`, `spec`, `mcp`, `workspaces`, `a2a`, and `meta-runtime`.
+providers and/or a session plugin. Optional plugins include `persistent-goal`, `plan-mode`, `audit`, `autonomy`
+(default-enabled approval-mode product surface), `memory`, `skills`, `web`,
+`browser`, `cron`, `messaging`, `vision`, `delegation`, `spec`, `mcp`,
+`workspaces`, `a2a`, and `meta-runtime`.
 
 Session services expose one local Unix socket speaking the versioned typed
 client protocol. Remote clients connect through `sloppy gateway` at

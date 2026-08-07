@@ -62,6 +62,10 @@ function createContext(store = createStore()): PluginRuntimeContext {
       position: 1,
     }),
     drainQueue: () => undefined,
+    setApprovalMode: (mode) => {
+      store.setApprovalMode(mode);
+      return { mode };
+    },
     audit: () => undefined,
   };
 }
