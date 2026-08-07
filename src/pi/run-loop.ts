@@ -120,6 +120,22 @@ function usageFromAssistant(message: AssistantMessage): LlmResponse["usage"] {
   };
 }
 
+function assistantErrorLooksLikeOverflow(errorMessage: string | undefined): boolean {
+  if (!errorMessage) return false;
+  const message = errorMessage.toLowerCase();
+  return [
+    "context window was exceeded",
+    "context window exceeded",
+    "context length exceeded",
+    "context overflow",
+    "maximum context length",
+    "exceeds the context window",
+    "prompt is too long",
+    "input is too long",
+    "too many input tokens",
+  ].some((pattern) => message.includes(pattern));
+}
+
 /**
  * SLOP-native agent turn runner backed by pi-agent-core.
  *
@@ -349,10 +365,9 @@ export async function runPiLoop(options: PiRunLoopOptions): Promise<RunLoopResul
         return false;
       },
       // Await delegated children between pi turns (after tools, before next LLM call).
+      // Do not treat a shut-down abort here as failure: shutdown waits for in-flight
+      // model work, and shouldStopAfterTurn exits before another provider request.
       prepareNextTurnWithContext: async (_context, signal) => {
-        if (signal?.aborted || options.signal?.aborted) {
-          throw new LlmAbortError();
-        }
         if (beforeNextTurn) {
           await beforeNextTurn(options.hub, signal);
         }
@@ -422,10 +437,6 @@ export async function runPiLoop(options: PiRunLoopOptions): Promise<RunLoopResul
     }
     unsubscribe();
 
-    if (options.signal?.aborted) {
-      throw new LlmAbortError();
-    }
-
     if (toolBox.pendingApproval) {
       // Persist the assistant tool-call message that requested approval.
       // Completed/cancelled tool results are applied later by resume or
@@ -444,15 +455,25 @@ export async function runPiLoop(options: PiRunLoopOptions): Promise<RunLoopResul
 
     const finalAssistant = assistantBox.current;
     if (!finalAssistant) {
-      const errorMessage = agent.state.errorMessage;
       if (options.signal?.aborted) {
         throw new LlmAbortError();
       }
+      const errorMessage = agent.state.errorMessage;
       throw new LlmRequestError(errorMessage ?? "pi agent produced no assistant message", {
         code: "provider",
         retryable: false,
         partialOutput: lastText.length > 0,
       });
+    }
+
+    // Shutdown aborts the turn signal but waits for in-flight model work to settle.
+    // Only surface abort when the pi run did not complete a normal assistant reply.
+    if (
+      options.signal?.aborted &&
+      finalAssistant.stopReason !== "stop" &&
+      finalAssistant.stopReason !== "length"
+    ) {
+      throw new LlmAbortError(finalAssistant.errorMessage);
     }
 
     if (!toolsEnabled && toolUseBlocksFromAssistant(finalAssistant).length > 0) {
@@ -469,7 +490,10 @@ export async function runPiLoop(options: PiRunLoopOptions): Promise<RunLoopResul
       throw new LlmAbortError(finalAssistant.errorMessage);
     }
     if (finalAssistant.stopReason === "error") {
-      if (isContextOverflow(finalAssistant, model.contextWindow)) {
+      if (
+        isContextOverflow(finalAssistant, model.contextWindow) ||
+        assistantErrorLooksLikeOverflow(finalAssistant.errorMessage)
+      ) {
         const recovery = await compact(true);
         if (!recovery.compacted) {
           throw new LlmContextOverflowError(finalAssistant.errorMessage ?? "Context overflow");

@@ -423,15 +423,18 @@ describe("AcpSessionAgent", () => {
       adapterId: "prompt-hanging",
       adapter: {
         command: ["node", createPromptHangingAcpAgent()],
-        timeoutMs: 100,
+        // Shared with startup; keep enough headroom for cold Node ACP boot in CI,
+        // then verify the prompt path still hard-bounds a cancel-ignoring adapter.
+        timeoutMs: 1000,
       },
       callbacks: {},
       workspaceRoot: process.cwd(),
     });
 
     try {
+      await agent.start();
       await expect(agent.chat("hang forever")).rejects.toThrow(
-        "ACP adapter 'prompt-hanging' prompt timed out after 100ms.",
+        "ACP adapter 'prompt-hanging' prompt timed out after 1000ms.",
       );
     } finally {
       agent.shutdown();
