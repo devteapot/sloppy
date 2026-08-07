@@ -7,8 +7,6 @@ import { formatCompact } from "./format";
 import { singleLineText } from "./render-safety";
 import { dim } from "./theme";
 
-export type InteractionMode = "default";
-
 export class StatusLine implements Component {
   private leftText = "";
   private rightText = "";
@@ -17,7 +15,7 @@ export class StatusLine implements Component {
   private cachedWidth?: number;
   private cachedLines?: string[];
 
-  update(snapshot: SessionViewSnapshot, _mode: InteractionMode): void {
+  update(snapshot: SessionViewSnapshot): void {
     const workspace = snapshot.session.workspaceRoot
       ? formatHomePath(singleLineText(snapshot.session.workspaceRoot))
       : "workspace";

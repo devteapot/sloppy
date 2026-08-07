@@ -552,7 +552,7 @@ describe("TUI client contribution mapping", () => {
       buildCommandPaletteCommands(withGoal).some((item) => item.id.includes("goal:pause")),
     ).toBe(true);
     const statusLine = new StatusLine();
-    statusLine.update(withGoal, "default");
+    statusLine.update(withGoal);
     const statusText = statusLine.render(120).join("\n");
     expect(statusText).toContain("goal active 1,200");
     expect(statusText).not.toContain("thinking");

@@ -1024,6 +1024,7 @@ Useful TUI slash commands:
 - `/session-switch <session-id>` switches the TUI to another supervised session.
 - `/session-stop <session-id>` stops a live supervised session while keeping it restorable.
 - `/runtime` shows supervised sessions with turn, goal, queue, approval, and task state. Shift+Tab toggles approval mode (normal/auto).
+- With `plugins.plan-mode.enabled: true`, `/plan-mode:plan [note]|exit|clear` enters or leaves planning-first mode (soft guidance via `/plan`, not a hard mutation block).
 - `/runtime refresh`, `/runtime export`, `/runtime inspect [proposal-id]`, `/runtime apply <proposal-id>`, and `/runtime revert <proposal-id>` query meta-runtime `/proposals` (or apply/revert a proposal), export a portable runtime bundle, and act on topology proposals.
 - `/query /llm 2` inspects the typed session snapshot; `/query <app-id>:/ 2` explicitly inspects a connected SLOP provider listed by the session.
 - `/invoke [app-id:]<path> <action> <json-object>` invokes a contextual affordance and opens the inspector with a status notice.

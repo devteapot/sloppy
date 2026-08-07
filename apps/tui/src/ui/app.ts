@@ -26,7 +26,7 @@ import { CommandPalette } from "./command-palette";
 import { CustomEditor } from "./custom-editor";
 import { sanitizeTerminalText } from "./render-safety";
 import { RouteOverlay, routeOverlayText } from "./route-overlay";
-import { type InteractionMode, StatusLine, turnStatusLabel } from "./status-line";
+import { StatusLine, turnStatusLabel } from "./status-line";
 import { dim } from "./theme";
 
 export type AppUiOptions = {
@@ -46,7 +46,6 @@ export class AppUi {
   private snapshot: SessionViewSnapshot | null = null;
   private supervisorSnapshot: SupervisorSnapshot | null = null;
   private route: TuiRoute = "chat";
-  private mode: InteractionMode = "default";
   private verbosity: Verbosity = "compact";
   private thinkingExpandedOverride: boolean | null = null;
   private notificationValues = new Map<string, string | undefined>();
@@ -127,9 +126,8 @@ export class AppUi {
       verbosity: this.verbosity,
       thinking: this.thinkingRenderMode(),
     });
-    this.statusLine.update(snapshot, this.mode);
+    this.statusLine.update(snapshot);
     this.turnStatus.setText(dim(turnStatusLabel(snapshot)));
-    this.editor.setModeLabel(this.mode);
     this.editor.setApprovalMode(snapshot.approvalMode);
     this.editor.setWorkspaceRoot(snapshot.session.workspaceRoot);
     this.editor.setSlashEntries(buildSlashEntries(snapshot.plugins));

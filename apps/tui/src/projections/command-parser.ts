@@ -108,7 +108,8 @@ function parseLifecycleVerb(raw: string | undefined): string | undefined {
     normalized === "pause" ||
     normalized === "resume" ||
     normalized === "complete" ||
-    normalized === "clear"
+    normalized === "clear" ||
+    normalized === "exit"
   ) {
     return normalized;
   }

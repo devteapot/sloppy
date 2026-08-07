@@ -359,6 +359,14 @@ const persistentGoalPluginConfigSchema = z
     enabled: false,
   });
 
+const planModePluginConfigSchema = z
+  .object({
+    enabled: z.boolean().default(false),
+  })
+  .default({
+    enabled: false,
+  });
+
 const appsPluginConfigSchema = z
   .object({
     enabled: z.boolean().default(true),
@@ -557,6 +565,7 @@ const pluginsConfigSchema = z.preprocess(
   (value) => value ?? {},
   z.object({
     "persistent-goal": persistentGoalPluginConfigSchema,
+    "plan-mode": planModePluginConfigSchema,
     apps: appsPluginConfigSchema,
     terminal: terminalPluginConfigSchema,
     filesystem: filesystemPluginConfigSchema,

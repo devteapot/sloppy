@@ -43,7 +43,7 @@ Checked in now:
 - public SDK entrypoints for core embedding, SLOP consumption, sessions, and
   first-party plugin composition
 - default first-party plugins: `apps`, `terminal`, `filesystem`
-- optional first-party plugin providers: `persistent-goal`, `memory`, `skills`, `web`,
+- optional first-party plugin providers: `persistent-goal`, `plan-mode`, `memory`, `skills`, `web`,
   `browser` (SIMULATED stubs), `cron`, `messaging`, `delegation`, `spec`,
   `vision` (SIMULATED stubs), `mcp`, `workspaces`, `a2a`, `meta-runtime`
 - typed Session and Supervisor APIs on one Unix socket each, with the standalone

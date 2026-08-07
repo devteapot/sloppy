@@ -110,13 +110,14 @@ function plain(value: string): string {
 }
 
 describe("CustomEditor", () => {
-  test("renders a rounded composer with mode label and prompt gutter", () => {
+  test("renders a rounded composer without a mode chip", () => {
     const editor = createEditor();
     const lines = editor.render(56);
 
     expect(lines).toHaveLength(3);
-    expect(plain(lines[0] ?? "")).toContain(" default ");
-    expect(plain(lines[0] ?? "")).toMatch(/^╭─+ default ╮$/);
+    expect(plain(lines[0] ?? "")).toMatch(/^╭─+╮$/);
+    expect(plain(lines[0] ?? "")).not.toContain("default");
+    expect(plain(lines[0] ?? "")).not.toContain("plan");
     expect(plain(lines[1] ?? "")).toContain("?> ");
     expect(plain(lines[1] ?? "")).toContain("Type a prompt, / for commands, or $ for shell");
     expect(plain(lines[2] ?? "")).toMatch(/^╰─+╯$/);
@@ -143,25 +144,10 @@ describe("CustomEditor", () => {
     expect(typedLine.indexOf("text")).toBe(placeholderLine.indexOf("Type a prompt"));
   });
 
-  test("updates the composer mode label", () => {
-    const editor = createEditor();
-    editor.setModeLabel("plan");
-
-    expect(plain(editor.render(40)[0] ?? "")).toContain(" plan ");
-  });
-
-  test("colors the composer frame by mode", () => {
+  test("keeps a dim composer frame independent of approval mode", () => {
     const editor = createEditor();
     expect(editor.render(40)[0]).toContain("\x1b[2m");
 
-    // Plan mode was removed; labels stay on the default dim frame.
-    editor.setModeLabel("plan");
-    const planLines = editor.render(40);
-    expect(planLines[0]).toContain("\x1b[2m");
-    expect(planLines[1]).toContain("\x1b[2m│");
-    expect(planLines[2]).toContain("\x1b[2m");
-
-    editor.setModeLabel("default");
     editor.setApprovalMode("auto");
     const autoApprovalLines = editor.render(40);
     expect(autoApprovalLines[0]).toContain("\x1b[2m");

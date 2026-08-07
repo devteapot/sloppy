@@ -91,6 +91,7 @@ describe("loadConfig", () => {
       "filesystem",
     ]);
     expect(config.plugins["persistent-goal"].enabled).toBe(false);
+    expect(config.plugins["plan-mode"].enabled).toBe(false);
     expect(config.plugins.memory.enabled).toBe(false);
     expect(config.plugins.skills.enabled).toBe(false);
   });

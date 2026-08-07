@@ -55,6 +55,9 @@ export const FIRST_PARTY_PLUGINS: FirstPartyPluginDescriptor[] = [
     ...firstPartyPluginMetadata("persistent-goal"),
   },
   {
+    ...firstPartyPluginMetadata("plan-mode"),
+  },
+  {
     ...firstPartyPluginMetadata("apps"),
     createProviders: () => {
       const apps = new AppsProvider();

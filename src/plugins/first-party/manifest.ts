@@ -18,6 +18,14 @@ export const FIRST_PARTY_PLUGIN_MANIFEST = [
     extensionNamespaces: ["goal"],
   },
   {
+    id: "plan-mode",
+    version: "1.0.0",
+    defaultEnabled: false,
+    description:
+      "Opt-in planning-first session mode (soft guidance over /plan; not a mutation hard-block).",
+    extensionNamespaces: ["plan"],
+  },
+  {
     id: "apps",
     version: "1.0.0",
     defaultEnabled: true,

@@ -1,4 +1,4 @@
-import { CURSOR_MARKER, Editor, type TUI, visibleWidth } from "@earendil-works/pi-tui";
+import { CURSOR_MARKER, Editor, type TUI } from "@earendil-works/pi-tui";
 
 import type { ApprovalMode } from "../backend/slop-types";
 import type { SlashEntry } from "../projections/slash-catalog";
@@ -16,7 +16,6 @@ const BEL = "\x07";
 
 export class CustomEditor extends Editor {
   private readonly composerAutocomplete = new ComposerAutocompleteProvider();
-  private modeLabel = "default";
   private approvalMode: ApprovalMode = "normal";
 
   constructor(tui: TUI) {
@@ -43,15 +42,6 @@ export class CustomEditor extends Editor {
 
   clearSlashDraft(): boolean {
     return this.clearSigilDraft();
-  }
-
-  setModeLabel(mode: string): void {
-    const next = mode.trim() || "default";
-    if (this.modeLabel === next) {
-      return;
-    }
-    this.modeLabel = next;
-    this.tui.requestRender();
   }
 
   setApprovalMode(mode: ApprovalMode): void {
@@ -109,20 +99,15 @@ export class CustomEditor extends Editor {
 
   private renderTopBorder(width: number): string {
     const innerWidth = width - 2;
-    const label = ` ${this.modeLabel} `;
-    const style = this.modeFrameStyle();
-    if (visibleWidth(label) >= innerWidth) {
-      return style(`╭${"─".repeat(innerWidth)}╮`);
-    }
-    return style(`╭${"─".repeat(innerWidth - visibleWidth(label))}${label}╮`);
+    return this.frameStyle()(`╭${"─".repeat(innerWidth)}╮`);
   }
 
   private renderBottomBorder(width: number): string {
-    return this.modeFrameStyle()(`╰${"─".repeat(width - 2)}╯`);
+    return this.frameStyle()(`╰${"─".repeat(width - 2)}╯`);
   }
 
   private renderBoxLine(content: string, innerWidth: number): string {
-    const style = this.modeFrameStyle();
+    const style = this.frameStyle();
     return `${style("│")}${padToWidth(content, innerWidth)}${style("│")}`;
   }
 
@@ -169,7 +154,7 @@ export class CustomEditor extends Editor {
     return padToWidth(`${this.focused ? CURSOR_MARKER : ""}${cursor}${dim(rest.join(""))}`, width);
   }
 
-  private modeFrameStyle(): (value: string) => string {
+  private frameStyle(): (value: string) => string {
     return dim;
   }
 }

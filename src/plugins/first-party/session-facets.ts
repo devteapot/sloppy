@@ -9,6 +9,7 @@ import {
   isFirstPartyPluginEnabled,
 } from "./manifest";
 import { createPersistentGoalPlugin } from "./persistent-goal/session";
+import { createPlanModePlugin } from "./plan-mode/session";
 
 export function metadataSessionPlugin(plugin: FirstPartyPluginMetadata): SessionRuntimePlugin {
   if (plugin.extensionNamespaces?.length) {
@@ -30,6 +31,9 @@ export function createFirstPartySessionPlugins(config: SloppyConfig): SessionRun
   return activeFirstPartyPluginMetadata(config).map((plugin) => {
     if (plugin.id === "persistent-goal") {
       return createPersistentGoalPlugin();
+    }
+    if (plugin.id === "plan-mode") {
+      return createPlanModePlugin();
     }
     if (plugin.id === "delegation") {
       return {

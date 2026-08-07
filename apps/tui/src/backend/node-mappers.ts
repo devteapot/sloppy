@@ -57,6 +57,7 @@ export const EMPTY_SESSION_VIEW: SessionViewSnapshot = {
     canCancel: false,
   },
   goal: EMPTY_GOAL,
+  extensions: {},
   composer: {
     ready: false,
     acceptsAttachments: false,
@@ -147,6 +148,19 @@ export function mapClientSnapshot(
           ...EMPTY_GOAL,
           canCreate: goalActions.get("create") === true,
         },
+    extensions: Object.fromEntries(
+      Object.entries(state.extensions).map(([namespace, record]) => [
+        namespace,
+        {
+          namespace: record.namespace,
+          instanceId: record.instanceId,
+          lifecycle: record.lifecycle,
+          revision: record.revision,
+          updatedAt: record.updatedAt,
+          state: { ...record.state },
+        },
+      ]),
+    ),
     composer: {
       ready: input.controls.canSendMessage,
       acceptsAttachments: false,
