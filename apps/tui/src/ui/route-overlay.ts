@@ -71,12 +71,7 @@ function renderSetup(snapshot: SessionViewSnapshot): string {
     "",
     profiles || "No profiles.",
     "",
-    "Actions (also in the setup picker)",
-    "  /default <profile-id>",
-    "  /delete-profile <profile-id>",
-    "  /delete-key <profile-id>",
-    "  /profile <provider> <model>",
-    "  Codex: authenticate with the Codex CLI (~/.codex/auth.json)",
+    "Use /setup for the interactive profile picker.",
   ]
     .filter((item): item is string => item !== undefined)
     .join("\n");

@@ -880,7 +880,8 @@ describe("TUI client contribution mapping", () => {
 
     const overlay = routeOverlayText("setup", snapshot, null);
     expect(overlay).toContain("LLM: ready");
-    expect(overlay).toContain("/default <profile-id>");
+    expect(overlay).toContain("Use /setup for the interactive profile picker.");
+    expect(overlay).not.toContain("/default <profile-id>");
     expect(overlay).toContain("auth=codex-cli");
   });
 });

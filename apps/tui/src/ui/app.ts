@@ -445,8 +445,20 @@ export class AppUi {
     if (!this.snapshot) {
       return;
     }
-    this.showRoute("setup");
+    // One surface only: the picker. Stacking the setup route overlay underneath
+    // paints both at bottom-center and garbles the SelectList rows.
+    this.hideRoute();
     this.hidePalette();
+    const status = [
+      `LLM: ${this.snapshot.llm.status}`,
+      this.snapshot.llm.message,
+      this.snapshot.llm.secureStoreStatus
+        ? `Secure store: ${this.snapshot.llm.secureStoreKind ?? "unknown"} (${this.snapshot.llm.secureStoreStatus})`
+        : undefined,
+    ]
+      .filter((part): part is string => Boolean(part && part.trim()))
+      .join(" — ");
+    this.setNotice(status);
     const commands = buildSetupPaletteCommands(this.snapshot);
     const palette = new CommandPalette(
       this.tui,
