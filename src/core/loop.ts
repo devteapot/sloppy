@@ -1,4 +1,6 @@
 import type { SloppyConfig } from "../config/schema";
+import type { LlmAdapter, LlmChatOptions, ToolResultContentBlock } from "../llm/types";
+import { runPiLoop } from "../pi/run-loop";
 import type { ConversationHistory } from "./history";
 import type { ProviderRuntimeHub } from "./hub";
 import type {
@@ -7,8 +9,6 @@ import type {
   RunLoopHooks,
   RunLoopResult,
 } from "./loop/contracts";
-import type { LlmAdapter, LlmChatOptions, ToolResultContentBlock } from "../llm/types";
-import { runPiLoop } from "../pi/run-loop";
 
 export type {
   AgentToolEvent,

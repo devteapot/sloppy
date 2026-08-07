@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type Terminal, type TUI, TuiMainScreen } from "@earendil-works/pi-tui";
+import { type Terminal, TuiMainScreen } from "@earendil-works/pi-tui";
 
 import { EMPTY_SESSION_VIEW } from "../apps/tui/src/backend/node-mappers";
 import type { SupervisorSnapshot } from "../apps/tui/src/backend/supervisor-client";

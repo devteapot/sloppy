@@ -1,5 +1,4 @@
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
-import type { LlmTool } from "@slop-ai/consumer/browser";
 import { Type } from "typebox";
 
 import type { SloppyConfig } from "../config/schema";
@@ -13,7 +12,11 @@ import type {
 } from "../core/loop/contracts";
 import { executeToolCall } from "../core/loop/tool-executor";
 import type { RuntimeToolSet } from "../core/tools";
-import type { ToolUseContentBlock } from "../llm/types";
+import {
+  isLlmAbortError,
+  type ToolResultContentBlock,
+  type ToolUseContentBlock,
+} from "../llm/types";
 
 export type SloppyPiToolHost = {
   hub: ProviderRuntimeHub;
@@ -21,9 +24,6 @@ export type SloppyPiToolHost = {
   toolSet: RuntimeToolSet;
   localTools: LocalRuntimeTool[];
   iteration: number;
-  toolCalls: ToolUseContentBlock[];
-  completedResults: Array<{ toolCallId: string; block: import("../llm/types").ToolResultContentBlock }>;
-  pendingApproval: PendingApprovalContinuation | null;
   onToolCall?: (summary: string) => void;
   onToolResult?: (summary: string) => void;
   onToolEvent?: (event: AgentToolEvent) => void;
@@ -32,15 +32,6 @@ export type SloppyPiToolHost = {
   roleId?: string;
   signal?: AbortSignal;
 };
-
-function jsonSchemaToLooseTypeBox(schema: LlmTool["input_schema"]): AgentTool["parameters"] {
-  // Affordance schemas are already JSON Schema objects. TypeBox accepts them at
-  // runtime for validation when cast; keep additionalProperties permissive.
-  if (schema && typeof schema === "object") {
-    return schema as AgentTool["parameters"];
-  }
-  return Type.Object({}, { additionalProperties: true });
-}
 
 function resolutionExecutionMode(
   toolSet: RuntimeToolSet,
@@ -60,36 +51,42 @@ function resolutionExecutionMode(
  * Project Sloppy runtime tools (observation + affordance + local) as pi AgentTools.
  * Execution stays routed through Sloppy's tool executor so approvals and policy apply.
  */
-export function buildSloppyAgentTools(host: Omit<SloppyPiToolHost, "toolCalls" | "completedResults" | "pendingApproval"> & {
-  box: {
-    toolCalls: ToolUseContentBlock[];
-    completedResults: SloppyPiToolHost["completedResults"];
-    pendingApproval: PendingApprovalContinuation | null;
-  };
-}): AgentTool[] {
+export function buildSloppyAgentTools(
+  host: SloppyPiToolHost & {
+    box: {
+      toolCalls: ToolUseContentBlock[];
+      completedResults: Array<{ toolCallId: string; block: ToolResultContentBlock }>;
+      pendingApproval: PendingApprovalContinuation | null;
+    };
+  },
+): AgentTool[] {
   const tools: AgentTool[] = [];
 
   for (const tool of host.toolSet.tools) {
+    const name = tool.function.name;
     tools.push({
-      name: tool.name,
-      label: tool.name,
-      description: tool.description,
-      parameters: jsonSchemaToLooseTypeBox(tool.input_schema),
-      executionMode: resolutionExecutionMode(host.toolSet, tool.name),
+      name,
+      label: name,
+      description: tool.function.description,
+      // Keep schemas permissive; Sloppy's executor owns validation, including
+      // malformed JSON `inputError` markers from the model adapter bridge.
+      parameters: Type.Object({}, { additionalProperties: true }),
+      executionMode: resolutionExecutionMode(host.toolSet, name),
       execute: async (toolCallId, args, signal) =>
-        executeViaSloppy(host, toolCallId, tool.name, args as Record<string, unknown>, signal),
+        executeViaSloppy(host, toolCallId, name, args as Record<string, unknown>, signal),
     });
   }
 
   for (const local of host.localTools) {
+    const name = local.tool.function.name;
     tools.push({
-      name: local.tool.name,
-      label: local.tool.name,
-      description: local.tool.description,
-      parameters: jsonSchemaToLooseTypeBox(local.tool.input_schema),
+      name,
+      label: name,
+      description: local.tool.function.description,
+      parameters: Type.Object({}, { additionalProperties: true }),
       executionMode: "sequential",
       execute: async (toolCallId, args, signal) =>
-        executeViaSloppy(host, toolCallId, local.tool.name, args as Record<string, unknown>, signal),
+        executeViaSloppy(host, toolCallId, name, args as Record<string, unknown>, signal),
     });
   }
 
@@ -97,10 +94,10 @@ export function buildSloppyAgentTools(host: Omit<SloppyPiToolHost, "toolCalls" |
 }
 
 async function executeViaSloppy(
-  host: Omit<SloppyPiToolHost, "toolCalls" | "completedResults" | "pendingApproval"> & {
+  host: SloppyPiToolHost & {
     box: {
       toolCalls: ToolUseContentBlock[];
-      completedResults: SloppyPiToolHost["completedResults"];
+      completedResults: Array<{ toolCallId: string; block: ToolResultContentBlock }>;
       pendingApproval: PendingApprovalContinuation | null;
     };
   },
@@ -123,24 +120,64 @@ async function executeViaSloppy(
     name: toolName,
     input: args,
   };
+  if (
+    args &&
+    typeof args === "object" &&
+    "__sloppyInputError" in args &&
+    args.__sloppyInputError &&
+    typeof args.__sloppyInputError === "object"
+  ) {
+    const { __sloppyInputError, ...rest } = args as Record<string, unknown> & {
+      __sloppyInputError: ToolUseContentBlock["inputError"];
+    };
+    toolUse.input = rest;
+    toolUse.inputError = __sloppyInputError;
+  }
   if (!host.box.toolCalls.some((call) => call.id === toolCallId)) {
     host.box.toolCalls.push(toolUse);
+  } else {
+    // Refresh args/inputError for the pre-captured assistant tool-call entry.
+    const index = host.box.toolCalls.findIndex((call) => call.id === toolCallId);
+    if (index >= 0) {
+      host.box.toolCalls[index] = toolUse;
+    }
   }
 
-  const result = await executeToolCall({
-    toolUse,
-    toolSet: host.toolSet,
-    localTools: host.localTools,
-    hub: host.hub,
-    config: host.config,
-    onToolCall: host.onToolCall,
-    onToolResult: host.onToolResult,
-    onToolEvent: host.onToolEvent,
-    toolPolicy: host.toolPolicy,
-    transformInvoke: host.transformInvoke,
-    roleId: host.roleId,
-    signal: signal ?? host.signal,
-  });
+  const effectiveSignal = signal ?? host.signal;
+  let result: Awaited<ReturnType<typeof executeToolCall>>;
+  try {
+    result = await executeToolCall(
+      toolUse,
+      host.toolSet,
+      host.localTools,
+      host.hub,
+      host.config,
+      host.onToolEvent,
+      host.toolPolicy,
+      host.transformInvoke,
+      host.roleId,
+      effectiveSignal,
+    );
+  } catch (error) {
+    // pi-agent-core swallows tool exceptions as error results and would otherwise
+    // continue the tool loop. Abort must terminate the batch so runPiLoop can throw.
+    if (isLlmAbortError(error) || effectiveSignal?.aborted) {
+      return {
+        content: [{ type: "text", text: "Operation aborted" }],
+        details: { aborted: true },
+        terminate: true,
+      };
+    }
+    throw error;
+  }
+
+  if (effectiveSignal?.aborted) {
+    return {
+      content: [{ type: "text", text: "Operation aborted" }],
+      details: { aborted: true },
+      terminate: true,
+    };
+  }
 
   if (result.kind === "approval_requested") {
     const nextIndex = host.box.toolCalls.findIndex((call) => call.id === toolCallId);
@@ -151,6 +188,15 @@ async function executeViaSloppy(
       nextToolCallIndex: nextIndex >= 0 ? nextIndex + 1 : host.box.toolCalls.length,
       toolResults: host.box.completedResults.map((item) => item.block),
     };
+    host.onToolCall?.(result.summary);
+    host.onToolEvent?.({
+      kind: "approval_requested",
+      invocation: result.invocation,
+      summary: result.summary,
+      errorCode: result.errorCode,
+      errorMessage: result.errorMessage,
+      approvalId: result.approvalId,
+    });
     return {
       content: [
         {
@@ -167,11 +213,20 @@ async function executeViaSloppy(
     };
   }
 
-  if (result.kind === "cancelled") {
-    throw new Error("Tool execution cancelled.");
-  }
-
   host.box.completedResults.push({ toolCallId, block: result.result.block });
+  host.onToolResult?.(result.result.summary);
+  if (result.invocation) {
+    host.onToolEvent?.({
+      kind: "completed",
+      invocation: result.invocation,
+      summary: result.result.summary,
+      status: result.status,
+      taskId: result.taskId,
+      errorCode: result.errorCode,
+      errorMessage: result.errorMessage,
+      result: result.activityResult,
+    });
+  }
   if (result.result.block.isError) {
     throw new Error(result.result.block.content);
   }

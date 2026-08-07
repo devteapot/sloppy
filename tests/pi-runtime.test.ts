@@ -2,10 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { createLlmAdapter } from "../src/llm/factory";
 import { PiLlmAdapter } from "../src/pi/adapter";
-import {
-  convertAgentMessagesToLlm,
-  injectSlopStateMessages,
-} from "../src/pi/messages";
+import { convertAgentMessagesToLlm, injectSlopStateMessages } from "../src/pi/messages";
 import { endpointIdToPiProvider, resolvePiModel } from "../src/pi/models";
 
 describe("pi model resolution", () => {

@@ -1,6 +1,6 @@
 import { isSensitiveLlmHeaderName, type LlmProtocol } from "../config/schema";
 import { PiLlmAdapter } from "../pi/adapter";
-import { type LlmAdapterConfig } from "./adapter-config";
+import type { LlmAdapterConfig } from "./adapter-config";
 import { validateOpenAICodexBaseUrl } from "./openai-codex";
 import type { LlmAdapter } from "./types";
 

@@ -9,6 +9,6 @@ export {
   getSharedPiModels,
   resolvePiModel,
 } from "./models";
-export { runPiLoop, type PiRunLoopOptions } from "./run-loop";
+export { type PiRunLoopOptions, runPiLoop } from "./run-loop";
 export { bridgeModelForAdapter, createStreamFnFromLlmAdapter } from "./stream-bridge";
 export { buildSloppyAgentTools } from "./tools";

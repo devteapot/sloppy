@@ -1,15 +1,12 @@
 import { isContextOverflow, type Model } from "@earendil-works/pi-ai";
 
-import {
-  resolveEnforcedMaxOutputTokens,
-  type LlmAdapterConfig,
-} from "../llm/adapter-config";
+import { type LlmAdapterConfig, resolveEnforcedMaxOutputTokens } from "../llm/adapter-config";
 import {
   LlmAbortError,
-  LlmContextOverflowError,
-  LlmRequestError,
   type LlmAdapter,
   type LlmChatOptions,
+  LlmContextOverflowError,
+  LlmRequestError,
   type LlmResponse,
   type LlmRuntimeDescriptor,
   type LlmTokenCount,
@@ -23,9 +20,7 @@ function thinkingLevelFromConfig(
   config: LlmAdapterConfig,
 ): "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | undefined {
   if (!config.thinking?.enabled) {
-    return config.reasoningEffort && config.reasoningEffort !== "none"
-      ? undefined
-      : "off";
+    return config.reasoningEffort && config.reasoningEffort !== "none" ? undefined : "off";
   }
   const effort = config.thinking.effort ?? config.reasoningEffort;
   if (!effort || effort === "none") {

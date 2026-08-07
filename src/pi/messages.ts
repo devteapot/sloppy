@@ -1,7 +1,4 @@
-import type {
-  AgentMessage,
-  AgentTool,
-} from "@earendil-works/pi-agent-core";
+import type { AgentMessage, AgentTool } from "@earendil-works/pi-agent-core";
 import type {
   AssistantMessage,
   ImageContent,
@@ -11,7 +8,7 @@ import type {
   ToolResultMessage,
 } from "@earendil-works/pi-ai";
 import type { LlmTool } from "@slop-ai/consumer/browser";
-
+import type { ConversationHistory } from "../core/history";
 import type {
   AssistantContentBlock,
   ConversationMessage,
@@ -21,7 +18,6 @@ import type {
   ToolResultContentBlock,
   ToolUseContentBlock,
 } from "../llm/types";
-import type { ConversationHistory } from "../core/history";
 
 function textBlocks(content: MessageContentBlock[]): string {
   return content
@@ -40,8 +36,6 @@ function toPiUserContent(
     } else if (block.type === "image") {
       parts.push({ type: "image", data: block.data, mimeType: block.mediaType });
     } else if (block.type === "tool_result") {
-      // Tool results are represented as toolResult messages, not user content.
-      continue;
     }
   }
   if (parts.length === 1 && parts[0]?.type === "text") {
@@ -53,9 +47,7 @@ function toPiUserContent(
   return parts;
 }
 
-export function conversationMessageToAgentMessages(
-  message: ConversationMessage,
-): AgentMessage[] {
+export function conversationMessageToAgentMessages(message: ConversationMessage): AgentMessage[] {
   if (message.role === "assistant") {
     const content: AssistantMessage["content"] = [];
     for (const block of message.content) {
@@ -117,7 +109,9 @@ export function conversationMessageToAgentMessages(
 }
 
 export function historyToAgentMessages(history: ConversationHistory): AgentMessage[] {
-  return history.activeEntries().flatMap((entry) => conversationMessageToAgentMessages(entry.message));
+  return history
+    .activeEntries()
+    .flatMap((entry) => conversationMessageToAgentMessages(entry.message));
 }
 
 export function injectSlopStateMessages(
@@ -190,21 +184,18 @@ export function toolResultMessageToSloppy(message: ToolResultMessage): ToolResul
 
 export function llmToolsToPiTools(tools: LlmTool[]): Tool[] {
   return tools.map((tool) => ({
-    name: tool.name,
-    description: tool.description,
-    parameters: tool.input_schema as Tool["parameters"],
+    name: tool.function.name,
+    description: tool.function.description,
+    parameters: tool.function.parameters as Tool["parameters"],
   }));
 }
 
-export function llmToolsToAgentTools(
-  tools: LlmTool[],
-  execute: AgentTool["execute"],
-): AgentTool[] {
+export function llmToolsToAgentTools(tools: LlmTool[], execute: AgentTool["execute"]): AgentTool[] {
   return tools.map((tool) => ({
-    name: tool.name,
-    label: tool.name,
-    description: tool.description,
-    parameters: tool.input_schema as AgentTool["parameters"],
+    name: tool.function.name,
+    label: tool.function.name,
+    description: tool.function.description,
+    parameters: tool.function.parameters as AgentTool["parameters"],
     execute,
   }));
 }

@@ -1,18 +1,12 @@
-import {
-  createModels,
-  type Model,
-  type Models,
-  type Provider,
-} from "@earendil-works/pi-ai";
+import { createModels, type Model, type Models, type Provider } from "@earendil-works/pi-ai";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { googleProvider } from "@earendil-works/pi-ai/providers/google";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
 import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
 import { xaiProvider } from "@earendil-works/pi-ai/providers/xai";
-
-import type { LlmAdapterConfig } from "../llm/adapter-config";
 import type { LlmProtocol } from "../config/schema";
+import type { LlmAdapterConfig } from "../llm/adapter-config";
 
 const ZERO_COST = {
   input: 0,
@@ -119,7 +113,8 @@ export function resolvePiModel(config: LlmAdapterConfig): Model<string> {
   const providerId = endpointIdToPiProvider(config.endpointId, config.protocol);
   const catalogModel = models.getModel(providerId, config.model);
   const api = protocolToPiApi(config.protocol);
-  const baseUrl = config.baseUrl ?? catalogModel?.baseUrl ?? defaultBaseUrl(config.protocol, config.endpointId);
+  const baseUrl =
+    config.baseUrl ?? catalogModel?.baseUrl ?? defaultBaseUrl(config.protocol, config.endpointId);
 
   if (catalogModel && !config.baseUrl && catalogModel.api === api) {
     return {
@@ -128,13 +123,13 @@ export function resolvePiModel(config: LlmAdapterConfig): Model<string> {
         ...(catalogModel.headers ?? {}),
         ...(config.headers ?? {}),
       },
-    };
+    } as Model<string>;
   }
 
   const contextWindow = catalogModel?.contextWindow ?? 128_000;
   const maxTokens = config.maxOutputTokens ?? catalogModel?.maxTokens ?? 16_384;
 
-  const model: Model<string> = {
+  const model = {
     id: config.model,
     name: catalogModel?.name ?? config.model,
     api,
@@ -149,7 +144,7 @@ export function resolvePiModel(config: LlmAdapterConfig): Model<string> {
       ...(catalogModel?.headers ?? {}),
       ...(config.headers ?? {}),
     },
-  };
+  } as Model<string>;
 
   if (api === "openai-completions" && config.compat) {
     const thinkingFormat =
@@ -158,8 +153,9 @@ export function resolvePiModel(config: LlmAdapterConfig): Model<string> {
         : config.compat.thinkingFormat === "ollama"
           ? "openai"
           : config.compat.thinkingFormat;
-    model.compat = {
+    (model as { compat?: Record<string, unknown> }).compat = {
       supportsDeveloperRole: config.compat.supportsDeveloperRole,
+      supportsReasoningEffort: config.compat.supportsReasoningEffort,
       maxTokensField: config.compat.maxTokensField,
       ...(thinkingFormat ? { thinkingFormat } : {}),
     };
