@@ -12,6 +12,8 @@ Solid, an alternate screen, or privileged in-process runtime access.
 The UI model is intentionally scrollback-preserving:
 
 - chat transcript and composer stay in the terminal's native scrollback
+- the chat shell docks composer/status to the bottom of the viewport so short
+  transcripts do not jump when bottom-anchored overlays open
 - overlays are temporary bottom panels for setup, approvals, tasks, apps,
   inspector, runtime, and help
 - Ctrl+K opens a command palette projected from built-in commands, live typed

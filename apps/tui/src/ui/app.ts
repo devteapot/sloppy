@@ -1,5 +1,4 @@
 import {
-  Container,
   matchesKey,
   type OverlayHandle,
   ProcessTerminal,
@@ -22,6 +21,7 @@ import { evaluatePluginNotifications } from "../projections/plugin-notifications
 import { buildSetupPaletteCommands } from "../projections/setup-palette";
 import { buildSlashEntries } from "../projections/slash-catalog";
 import { ChatLog } from "./chat-log";
+import { ChatShell } from "./chat-shell";
 import { CommandPalette } from "./command-palette";
 import { CustomEditor } from "./custom-editor";
 import { sanitizeTerminalText } from "./render-safety";
@@ -36,13 +36,13 @@ export type AppUiOptions = {
 
 export class AppUi {
   readonly tui: TUI;
-  private readonly root = new Container();
   private readonly header = new Text("sloppy");
   private readonly chatLog = new ChatLog();
   private readonly statusLine = new StatusLine();
   private readonly notice = new Text("");
   private readonly turnStatus = new Text("", 1, 0);
   private readonly editor: CustomEditor;
+  private readonly shell: ChatShell;
   private snapshot: SessionViewSnapshot | null = null;
   private supervisorSnapshot: SupervisorSnapshot | null = null;
   private route: TuiRoute = "chat";
@@ -66,13 +66,14 @@ export class AppUi {
       });
     };
 
-    this.root.addChild(this.header);
-    this.root.addChild(this.chatLog);
-    this.root.addChild(this.notice);
-    this.root.addChild(this.turnStatus);
-    this.root.addChild(this.editor);
-    this.root.addChild(this.statusLine);
-    this.tui.addChild(this.root);
+    // Dock composer/status at the bottom so bottom-anchored overlays (setup,
+    // palette, routes) do not reflow short transcripts into a top-heavy canyon.
+    this.shell = new ChatShell(
+      [this.header, this.chatLog],
+      [this.notice, this.turnStatus, this.editor, this.statusLine],
+      () => this.tui.terminal.rows,
+    );
+    this.tui.addChild(this.shell);
     this.tui.setFocus(this.editor);
     this.tui.addInputListener((data) => {
       if (matchesKey(data, "ctrl+c")) {
@@ -436,7 +437,9 @@ export class AppUi {
     this.paletteOverlay = this.tui.showOverlay(palette, {
       anchor: "bottom-center",
       width: "80%",
-      maxHeight: "50%",
+      // Cap to the picker itself; the docked chat shell keeps composer chrome stable.
+      maxHeight: Math.min(16, commands.length + 2),
+      margin: { bottom: 1 },
     });
   }
 
@@ -474,7 +477,8 @@ export class AppUi {
     this.paletteOverlay = this.tui.showOverlay(palette, {
       anchor: "bottom-center",
       width: "80%",
-      maxHeight: "50%",
+      maxHeight: Math.min(16, commands.length + 2),
+      margin: { bottom: 1 },
     });
   }
 
