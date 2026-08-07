@@ -1,5 +1,10 @@
 import { Agent, type AgentEvent, type StreamFn } from "@earendil-works/pi-agent-core";
-import { type AssistantMessage, isContextOverflow } from "@earendil-works/pi-ai";
+import {
+  type AssistantMessage,
+  isContextOverflow,
+  type Model,
+  type ModelThinkingLevel,
+} from "@earendil-works/pi-ai";
 import type { SloppyConfig } from "../config/schema";
 import {
   buildContextBudget,
@@ -36,7 +41,6 @@ import {
   type LlmResponse,
   resolveLlmMaxTokens,
   type ToolResultContentBlock,
-  type ToolUseContentBlock,
 } from "../llm/types";
 
 import { PiLlmAdapter } from "./adapter";
@@ -47,12 +51,13 @@ import {
   injectSlopStateMessages,
   toolUseBlocksFromAssistant,
 } from "./messages";
+import { tryResolveProductionStream } from "./production-stream";
 import {
   bridgeModelForAdapter,
   createStreamFnFromLlmAdapter,
   type StreamBridgeCallbacks,
 } from "./stream-bridge";
-import { buildSloppyAgentTools } from "./tools";
+import { buildSloppyAgentTools, finalizePendingApproval, type SloppyToolBox } from "./tools";
 
 export type PiRunLoopOptions = {
   config: SloppyConfig;
@@ -85,29 +90,47 @@ export type PiRunLoopOptions = {
   hooks?: RunLoopHooks;
 };
 
-function resolveStreamAndModel(
+type ResolvedStream = {
+  streamFn: StreamFn;
+  model: Model<string>;
+  thinkingLevel: ModelThinkingLevel;
+  /** When true, text/thinking must be forwarded from agent stream events. */
+  useAgentStreamCallbacks: boolean;
+};
+
+async function resolveStreamAndModel(
   llm: LlmAdapter,
   override: StreamFn | undefined,
   callbacks: StreamBridgeCallbacks,
-): {
-  streamFn: StreamFn;
-  model: ReturnType<typeof bridgeModelForAdapter>;
-  /** When true, text/thinking must be forwarded from agent stream events. */
-  useAgentStreamCallbacks: boolean;
-} {
-  // Always bridge through LlmAdapter.chat so profile resilience wrappers and
-  // test doubles keep working. PiLlmAdapter.chat itself calls pi-ai streamSimple.
-  // Bridge callbacks preserve Sloppy thinking metadata pi events cannot carry.
+  signal?: AbortSignal,
+): Promise<ResolvedStream> {
   if (override) {
+    const production = llm instanceof PiLlmAdapter ? llm : null;
     return {
       streamFn: override,
-      model: llm instanceof PiLlmAdapter ? llm.model : bridgeModelForAdapter(llm),
+      model: production?.model ?? bridgeModelForAdapter(llm),
+      thinkingLevel: production?.resolveThinkingLevel() ?? "off",
       useAgentStreamCallbacks: true,
     };
   }
+
+  // Production PiLlmAdapter (including ResilientLlmAdapter wrappers): direct
+  // Models.streamSimple — no chat↔stream round-trip.
+  const production = await tryResolveProductionStream(llm, signal);
+  if (production) {
+    return {
+      streamFn: production.streamFn,
+      model: production.model,
+      thinkingLevel: production.thinkingLevel,
+      useAgentStreamCallbacks: true,
+    };
+  }
+
+  // Test doubles and non-pi adapters keep the chat bridge.
   return {
     streamFn: createStreamFnFromLlmAdapter(llm, callbacks),
-    model: llm instanceof PiLlmAdapter ? llm.model : bridgeModelForAdapter(llm),
+    model: bridgeModelForAdapter(llm),
+    thinkingLevel: "off",
     useAgentStreamCallbacks: false,
   };
 }
@@ -154,13 +177,14 @@ export async function runPiLoop(options: PiRunLoopOptions): Promise<RunLoopResul
   const localTools = options.hooks?.localTools;
   const usage = { inputTokens: 0, outputTokens: 0, thinkingTokens: 0 };
   const runtime = getLlmRuntimeDescriptor(options.llm);
-  const { streamFn, model, useAgentStreamCallbacks } = resolveStreamAndModel(
+  const { streamFn, model, thinkingLevel, useAgentStreamCallbacks } = await resolveStreamAndModel(
     options.llm,
     options.streamFn,
     {
       onText: options.onText,
       onThinking: options.onThinking,
     },
+    options.signal,
   );
 
   const recordUsage = (
@@ -182,140 +206,37 @@ export async function runPiLoop(options: PiRunLoopOptions): Promise<RunLoopResul
     });
   };
 
-  for (let iteration = 0; iteration < options.config.agent.maxIterations; iteration += 1) {
-    const plan = planIteration(approval, iteration);
-    if (plan.kind === "skip") continue;
+  // Long-lived within this turn (including overflow recovery). Approval
+  // suspend rebuilds from durable history on the next runPiLoop call.
+  let agent: Agent | null = null;
+  let unsubscribe: (() => void) | null = null;
+  let lastText = "";
+  const assistantBox: { current: AssistantMessage | null } = { current: null };
+  let activeToolBox: SloppyToolBox | null = null;
 
-    if (plan.kind === "resume") {
-      const resumeState = resumeToolExecutionState(plan.continuation, plan.resolvedToolResult);
-      const resumedExecution = await executeToolCalls({
-        toolCalls: plan.continuation.toolCalls,
-        startIndex: resumeState.startIndex,
-        toolResults: resumeState.toolResults,
-        iteration,
-        toolSet: options.hub.getRuntimeToolSet(),
-        localTools: localTools?.() ?? [],
-        hub: options.hub,
-        config: options.config,
-        onToolCall: options.onToolCall,
-        onToolResult: options.onToolResult,
-        onToolEvent: options.onToolEvent,
-        toolPolicy,
-        transformInvoke,
-        roleId,
-        signal: options.signal,
-      });
+  const disposeAgent = () => {
+    unsubscribe?.();
+    unsubscribe = null;
+    agent = null;
+    activeToolBox = null;
+  };
 
-      if (resumedExecution.status === "waiting_approval") {
-        return { ...suspendedResult(resumedExecution.pending), usage: { ...usage } };
-      }
-      if (resumedExecution.status === "cancelled") {
-        options.history.addToolBatchResults(
-          plan.continuation.toolCalls,
-          resumedExecution.toolResults,
-          CANCELLED_TOOL_BATCH_RESULT,
-        );
-        throw new LlmAbortError();
-      }
+  try {
+    for (let iteration = 0; iteration < options.config.agent.maxIterations; iteration += 1) {
+      const plan = planIteration(approval, iteration);
+      if (plan.kind === "skip") continue;
 
-      options.history.addToolResults(resumedExecution.toolResults);
-      approval = idleApproval;
-      if (beforeNextTurn) {
-        await beforeNextTurn(options.hub, options.signal);
-      }
-      continue;
-    }
-
-    if (options.signal?.aborted) {
-      throw new LlmAbortError();
-    }
-
-    const stateContext = buildStateContext(options.hub.getProviderViews(), options.config);
-    let stateContextTokenCount: { tokens?: number; source: "provider" | "local" | "unavailable" } =
-      { source: "unavailable" };
-    if (options.llm.countTextTokens) {
-      try {
-        stateContextTokenCount = await options.llm.countTextTokens(stateContext, {
-          signal: options.signal,
-        });
-      } catch (error) {
-        if (options.signal?.aborted || isLlmAbortError(error)) {
-          throw error;
-        }
-      }
-    }
-
-    const toolSet = options.hub.getRuntimeToolSet();
-    const activeLocalTools = localTools?.() ?? [];
-    const toolsEnabled = runtime?.capabilities.tools !== false;
-    const advertisedTools = toolsEnabled
-      ? [...toolSet.tools, ...activeLocalTools.map((item) => item.tool)]
-      : [];
-    const maxTokens = resolveLlmMaxTokens(options.llm, options.config.llm.maxTokens);
-
-    const requestTokens = () =>
-      estimateRequestTokens({
-        system,
-        messages: options.history.buildRequestMessages(stateContext),
-        tools: advertisedTools,
-      });
-
-    const compact = async (force = false) =>
-      compactConversationHistory({
-        history: options.history,
-        llm: options.llm,
-        config: options.config,
-        contextWindowTokens: options.contextWindowTokens ?? model.contextWindow,
-        estimatedTokensBefore: requestTokens(),
-        maxOutputTokens: maxTokens,
-        force,
-        signal: options.signal,
-        onSummaryCall: (summaryResponse) => recordUsage(summaryResponse.usage),
-      });
-
-    await compact();
-
-    if (
-      runtime?.capabilities.images === false &&
-      options.history
-        .activeEntries()
-        .some((entry) => entry.message.content.some((block) => block.type === "image"))
-    ) {
-      throw new LlmRequestError(
-        `LLM model '${runtime.model}' on endpoint '${runtime.endpointId}' does not support image input.`,
-        {
-          code: "invalid_request",
-          retryable: false,
-        },
-      );
-    }
-
-    const estimatedInputTokens = requestTokens();
-    const budget = buildContextBudget({
-      config: options.config,
-      contextWindowTokens: options.contextWindowTokens ?? model.contextWindow,
-      estimatedInputTokens,
-      outputReserveTokens: maxTokens,
-    });
-    if (budget.usableInputTokens !== undefined && estimatedInputTokens > budget.usableInputTokens) {
-      throw new LlmContextOverflowError(
-        `The request still needs approximately ${estimatedInputTokens} input tokens after compaction, but only ${budget.usableInputTokens} are available after reserving model output. Unfocus or unload provider state, close large filesystem views, or use a model with a larger context window.`,
-      );
-    }
-
-    const toolBox = {
-      toolCalls: [] as ToolUseContentBlock[],
-      completedResults: [] as Array<{ toolCallId: string; block: ToolResultContentBlock }>,
-      pendingApproval: null as PendingApprovalContinuation | null,
-    };
-
-    const agentTools = toolsEnabled
-      ? buildSloppyAgentTools({
+      if (plan.kind === "resume") {
+        const resumeState = resumeToolExecutionState(plan.continuation, plan.resolvedToolResult);
+        const resumedExecution = await executeToolCalls({
+          toolCalls: plan.continuation.toolCalls,
+          startIndex: resumeState.startIndex,
+          toolResults: resumeState.toolResults,
+          iteration,
+          toolSet: options.hub.getRuntimeToolSet(),
+          localTools: localTools?.() ?? [],
           hub: options.hub,
           config: options.config,
-          toolSet,
-          localTools: activeLocalTools,
-          iteration,
           onToolCall: options.onToolCall,
           onToolResult: options.onToolResult,
           onToolEvent: options.onToolEvent,
@@ -323,235 +244,372 @@ export async function runPiLoop(options: PiRunLoopOptions): Promise<RunLoopResul
           transformInvoke,
           roleId,
           signal: options.signal,
-          box: toolBox,
-        })
-      : [];
+        });
 
-    const agent = new Agent({
-      initialState: {
-        systemPrompt: system,
-        model,
-        tools: agentTools,
-        messages: historyToAgentMessages(options.history),
-      },
-      streamFn,
-      convertToLlm: convertAgentMessagesToLlm,
-      // Refresh `<slop-state>` each provider request so delegated work is visible.
-      transformContext: async (messages) =>
-        injectSlopStateMessages(
-          messages,
-          buildStateContext(options.hub.getProviderViews(), options.config),
-        ),
-      toolExecution: "parallel",
-      beforeToolCall: async () => {
-        if (!toolsEnabled) {
-          return {
-            block: true,
-            reason: `LLM model '${runtime?.model}' on endpoint '${runtime?.endpointId}' returned a tool call even though tools are disabled for that model.`,
-            terminate: true,
-          };
+        if (resumedExecution.status === "waiting_approval") {
+          return { ...suspendedResult(resumedExecution.pending), usage: { ...usage } };
         }
-        return undefined;
-      },
-      shouldStopAfterTurn: async ({ message }) => {
-        if (options.signal?.aborted) {
-          return true;
+        if (resumedExecution.status === "cancelled") {
+          options.history.addToolBatchResults(
+            plan.continuation.toolCalls,
+            resumedExecution.toolResults,
+            CANCELLED_TOOL_BATCH_RESULT,
+          );
+          throw new LlmAbortError();
         }
-        // When tools are disabled, unknown tool calls become error results and would
-        // otherwise re-prompt forever against a mock that keeps emitting tool_use.
-        if (!toolsEnabled && toolUseBlocksFromAssistant(message).length > 0) {
-          return true;
-        }
-        return false;
-      },
-      // Await delegated children between pi turns (after tools, before next LLM call).
-      // Do not treat a shut-down abort here as failure: shutdown waits for in-flight
-      // model work, and shouldStopAfterTurn exits before another provider request.
-      prepareNextTurnWithContext: async (_context, signal) => {
+
+        options.history.addToolResults(resumedExecution.toolResults);
+        approval = idleApproval;
         if (beforeNextTurn) {
-          await beforeNextTurn(options.hub, signal);
-        }
-        return undefined;
-      },
-    });
-
-    let lastText = "";
-    const assistantBox: { current: AssistantMessage | null } = { current: null };
-    const unsubscribe = agent.subscribe((event: AgentEvent) => {
-      if (useAgentStreamCallbacks) {
-        if (event.type === "message_update" && event.assistantMessageEvent.type === "text_delta") {
-          const delta = event.assistantMessageEvent.delta;
-          if (delta) {
-            lastText += delta;
-            options.onText?.(delta);
-          }
-        } else if (
-          event.type === "message_update" &&
-          event.assistantMessageEvent.type === "thinking_delta"
-        ) {
-          options.onThinking?.({
-            format: "raw",
-            display: "visible",
-            delta: event.assistantMessageEvent.delta,
-            provider: event.message.role === "assistant" ? event.message.provider : undefined,
-            model: event.message.role === "assistant" ? event.message.model : undefined,
-          });
-        }
-      } else if (
-        event.type === "message_update" &&
-        event.assistantMessageEvent.type === "text_delta"
-      ) {
-        const delta = event.assistantMessageEvent.delta;
-        if (delta) lastText += delta;
-      }
-      if (event.type === "message_end" && event.message.role === "assistant") {
-        // Keep the latest assistant message from this run (tool follow-ups overwrite).
-        assistantBox.current = event.message;
-        const calls = toolUseBlocksFromAssistant(event.message);
-        if (calls.length > 0) {
-          // Capture the full assistant tool-call batch up front so approval
-          // suspensions can cancel tools that never started executing.
-          toolBox.toolCalls = calls;
-        }
-      }
-    });
-
-    try {
-      if (options.signal) {
-        const onAbort = () => agent.abort();
-        options.signal.addEventListener("abort", onAbort, { once: true });
-        try {
-          await agent.continue();
-        } finally {
-          options.signal.removeEventListener("abort", onAbort);
-        }
-      } else {
-        await agent.continue();
-      }
-    } catch (error) {
-      unsubscribe();
-      if (options.signal?.aborted || isLlmAbortError(error)) {
-        throw new LlmAbortError();
-      }
-      throw error;
-    }
-    unsubscribe();
-
-    if (toolBox.pendingApproval) {
-      // Persist the assistant tool-call message that requested approval.
-      // Completed/cancelled tool results are applied later by resume or
-      // clearPendingApproval from the pending continuation payload.
-      if (assistantBox.current) {
-        const toolCalls = toolUseBlocksFromAssistant(assistantBox.current);
-        const text = extractAssistantText(assistantBox.current);
-        options.history.addAssistantContent([
-          ...(text ? [{ type: "text" as const, text }] : []),
-          ...toolCalls,
-        ]);
-        recordUsage(usageFromAssistant(assistantBox.current), stateContextTokenCount);
-      }
-      return { ...suspendedResult(toolBox.pendingApproval), usage: { ...usage } };
-    }
-
-    const finalAssistant = assistantBox.current;
-    if (!finalAssistant) {
-      if (options.signal?.aborted) {
-        throw new LlmAbortError();
-      }
-      const errorMessage = agent.state.errorMessage;
-      throw new LlmRequestError(errorMessage ?? "pi agent produced no assistant message", {
-        code: "provider",
-        retryable: false,
-        partialOutput: lastText.length > 0,
-      });
-    }
-
-    // Shutdown aborts the turn signal but waits for in-flight model work to settle.
-    // Only surface abort when the pi run did not complete a normal assistant reply.
-    if (
-      options.signal?.aborted &&
-      finalAssistant.stopReason !== "stop" &&
-      finalAssistant.stopReason !== "length"
-    ) {
-      throw new LlmAbortError(finalAssistant.errorMessage);
-    }
-
-    if (!toolsEnabled && toolUseBlocksFromAssistant(finalAssistant).length > 0) {
-      throw new LlmRequestError(
-        `LLM model '${runtime?.model}' on endpoint '${runtime?.endpointId}' returned a tool call even though tools are disabled for that model.`,
-        {
-          code: "provider",
-          retryable: false,
-          partialOutput: lastText.length > 0,
-        },
-      );
-    }
-    if (finalAssistant.stopReason === "aborted") {
-      throw new LlmAbortError(finalAssistant.errorMessage);
-    }
-    if (finalAssistant.stopReason === "error") {
-      if (
-        isContextOverflow(finalAssistant, model.contextWindow) ||
-        assistantErrorLooksLikeOverflow(finalAssistant.errorMessage)
-      ) {
-        const recovery = await compact(true);
-        if (!recovery.compacted) {
-          throw new LlmContextOverflowError(finalAssistant.errorMessage ?? "Context overflow");
+          await beforeNextTurn(options.hub, options.signal);
         }
         continue;
       }
-      throw new LlmRequestError(finalAssistant.errorMessage ?? "LLM request failed", {
-        code: "provider",
-        retryable: false,
-        partialOutput: lastText.length > 0,
-      });
-    }
 
-    // Sync durable Sloppy history from the pi agent transcript produced this iteration.
-    // Prefer reconstructing from agent.state.messages after the baseline snapshot.
-    const baselineCount = historyToAgentMessages(options.history).length;
-    const produced = agent.state.messages.slice(baselineCount);
-    for (const message of produced) {
-      if (message.role === "assistant") {
-        const toolCalls = toolUseBlocksFromAssistant(message);
-        const text = extractAssistantText(message);
-        options.history.addAssistantContent([
-          ...(text ? [{ type: "text" as const, text }] : []),
-          ...toolCalls,
-        ]);
-        recordUsage(usageFromAssistant(message), stateContextTokenCount);
-      } else if (message.role === "toolResult") {
-        options.history.addToolResults([
-          {
-            type: "tool_result",
-            toolUseId: message.toolCallId,
-            content: message.content
-              .filter((block) => block.type === "text")
-              .map((block) => block.text)
-              .join(""),
-            isError: message.isError === true,
-          },
-        ]);
+      if (options.signal?.aborted) {
+        throw new LlmAbortError();
       }
+
+      const stateContext = buildStateContext(options.hub.getProviderViews(), options.config);
+      let stateContextTokenCount: {
+        tokens?: number;
+        source: "provider" | "local" | "unavailable";
+      } = { source: "unavailable" };
+      if (options.llm.countTextTokens) {
+        try {
+          stateContextTokenCount = await options.llm.countTextTokens(stateContext, {
+            signal: options.signal,
+          });
+        } catch (error) {
+          if (options.signal?.aborted || isLlmAbortError(error)) {
+            throw error;
+          }
+        }
+      }
+
+      const toolSet = options.hub.getRuntimeToolSet();
+      const activeLocalTools = localTools?.() ?? [];
+      const toolsEnabled = runtime?.capabilities.tools !== false;
+      const advertisedTools = toolsEnabled
+        ? [...toolSet.tools, ...activeLocalTools.map((item) => item.tool)]
+        : [];
+      const maxTokens = resolveLlmMaxTokens(options.llm, options.config.llm.maxTokens);
+
+      const requestTokens = () =>
+        estimateRequestTokens({
+          system,
+          messages: options.history.buildRequestMessages(stateContext),
+          tools: advertisedTools,
+        });
+
+      const compact = async (force = false) =>
+        compactConversationHistory({
+          history: options.history,
+          llm: options.llm,
+          config: options.config,
+          contextWindowTokens: options.contextWindowTokens ?? model.contextWindow,
+          estimatedTokensBefore: requestTokens(),
+          maxOutputTokens: maxTokens,
+          force,
+          signal: options.signal,
+          onSummaryCall: (summaryResponse) => recordUsage(summaryResponse.usage),
+        });
+
+      await compact();
+
+      if (
+        runtime?.capabilities.images === false &&
+        options.history
+          .activeEntries()
+          .some((entry) => entry.message.content.some((block) => block.type === "image"))
+      ) {
+        throw new LlmRequestError(
+          `LLM model '${runtime.model}' on endpoint '${runtime.endpointId}' does not support image input.`,
+          {
+            code: "invalid_request",
+            retryable: false,
+          },
+        );
+      }
+
+      const estimatedInputTokens = requestTokens();
+      const budget = buildContextBudget({
+        config: options.config,
+        contextWindowTokens: options.contextWindowTokens ?? model.contextWindow,
+        estimatedInputTokens,
+        outputReserveTokens: maxTokens,
+      });
+      if (
+        budget.usableInputTokens !== undefined &&
+        estimatedInputTokens > budget.usableInputTokens
+      ) {
+        throw new LlmContextOverflowError(
+          `The request still needs approximately ${estimatedInputTokens} input tokens after compaction, but only ${budget.usableInputTokens} are available after reserving model output. Unfocus or unload provider state, close large filesystem views, or use a model with a larger context window.`,
+        );
+      }
+
+      const toolBox: SloppyToolBox = {
+        toolCalls: [],
+        completedResults: [],
+        pendingApproval: null,
+      };
+      activeToolBox = toolBox;
+
+      const agentTools = toolsEnabled
+        ? buildSloppyAgentTools({
+            hub: options.hub,
+            config: options.config,
+            toolSet,
+            localTools: activeLocalTools,
+            iteration,
+            onToolCall: options.onToolCall,
+            onToolResult: options.onToolResult,
+            onToolEvent: options.onToolEvent,
+            toolPolicy,
+            transformInvoke,
+            roleId,
+            signal: options.signal,
+            box: toolBox,
+          })
+        : [];
+
+      lastText = "";
+      assistantBox.current = null;
+
+      if (!agent) {
+        agent = new Agent({
+          initialState: {
+            systemPrompt: system,
+            model,
+            // AgentState types omit "off"; runtime accepts ModelThinkingLevel.
+            thinkingLevel: thinkingLevel as never,
+            tools: agentTools,
+            messages: historyToAgentMessages(options.history),
+          },
+          streamFn,
+          convertToLlm: convertAgentMessagesToLlm,
+          transformContext: async (messages) =>
+            injectSlopStateMessages(
+              messages,
+              buildStateContext(options.hub.getProviderViews(), options.config),
+            ),
+          toolExecution: "parallel",
+          beforeToolCall: async () => {
+            if (!toolsEnabled) {
+              return {
+                block: true,
+                reason: `LLM model '${runtime?.model}' on endpoint '${runtime?.endpointId}' returned a tool call even though tools are disabled for that model.`,
+                terminate: true,
+              };
+            }
+            return undefined;
+          },
+          // When any tool hits approval, force the whole parallel batch to stop.
+          afterToolCall: async () => {
+            if (activeToolBox?.pendingApproval) {
+              return { terminate: true };
+            }
+            return undefined;
+          },
+          shouldStopAfterTurn: async ({ message }) => {
+            if (options.signal?.aborted) {
+              return true;
+            }
+            if (activeToolBox?.pendingApproval) {
+              return true;
+            }
+            if (!toolsEnabled && toolUseBlocksFromAssistant(message).length > 0) {
+              return true;
+            }
+            return false;
+          },
+          prepareNextTurnWithContext: async (_context, signal) => {
+            if (beforeNextTurn) {
+              await beforeNextTurn(options.hub, signal);
+            }
+            return undefined;
+          },
+        });
+
+        unsubscribe = agent.subscribe((event: AgentEvent) => {
+          if (useAgentStreamCallbacks) {
+            if (
+              event.type === "message_update" &&
+              event.assistantMessageEvent.type === "text_delta"
+            ) {
+              const delta = event.assistantMessageEvent.delta;
+              if (delta) {
+                lastText += delta;
+                options.onText?.(delta);
+              }
+            } else if (
+              event.type === "message_update" &&
+              event.assistantMessageEvent.type === "thinking_delta"
+            ) {
+              options.onThinking?.({
+                format: "raw",
+                display: "visible",
+                delta: event.assistantMessageEvent.delta,
+                provider: event.message.role === "assistant" ? event.message.provider : undefined,
+                model: event.message.role === "assistant" ? event.message.model : undefined,
+              });
+            }
+          } else if (
+            event.type === "message_update" &&
+            event.assistantMessageEvent.type === "text_delta"
+          ) {
+            const delta = event.assistantMessageEvent.delta;
+            if (delta) lastText += delta;
+          }
+          if (event.type === "message_end" && event.message.role === "assistant") {
+            assistantBox.current = event.message;
+            const calls = toolUseBlocksFromAssistant(event.message);
+            if (calls.length > 0 && activeToolBox) {
+              activeToolBox.toolCalls = calls;
+            }
+          }
+        });
+      } else {
+        agent.state.systemPrompt = system;
+        agent.state.model = model;
+        (agent.state as { thinkingLevel: ModelThinkingLevel }).thinkingLevel = thinkingLevel;
+        agent.state.tools = agentTools;
+        agent.state.messages = historyToAgentMessages(options.history);
+      }
+
+      try {
+        if (options.signal) {
+          const onAbort = () => agent?.abort();
+          options.signal.addEventListener("abort", onAbort, { once: true });
+          try {
+            await agent.continue();
+          } finally {
+            options.signal.removeEventListener("abort", onAbort);
+          }
+        } else {
+          await agent.continue();
+        }
+      } catch (error) {
+        if (options.signal?.aborted || isLlmAbortError(error)) {
+          throw new LlmAbortError();
+        }
+        throw error;
+      }
+
+      if (toolBox.pendingApproval) {
+        const pending = finalizePendingApproval(toolBox) ?? toolBox.pendingApproval;
+        if (assistantBox.current) {
+          const toolCalls = toolUseBlocksFromAssistant(assistantBox.current);
+          const text = extractAssistantText(assistantBox.current);
+          options.history.addAssistantContent([
+            ...(text ? [{ type: "text" as const, text }] : []),
+            ...toolCalls,
+          ]);
+          recordUsage(usageFromAssistant(assistantBox.current), stateContextTokenCount);
+        }
+        return { ...suspendedResult(pending), usage: { ...usage } };
+      }
+
+      const maybeAssistant = assistantBox.current;
+      if (!maybeAssistant) {
+        if (options.signal?.aborted) {
+          throw new LlmAbortError();
+        }
+        const errorMessage = agent.state.errorMessage;
+        throw new LlmRequestError(errorMessage ?? "pi agent produced no assistant message", {
+          code: "provider",
+          retryable: false,
+          partialOutput: lastText.length > 0,
+        });
+      }
+      // Callback-updated box; assert after the null check for control-flow.
+      const finalAssistant = maybeAssistant as AssistantMessage;
+
+      if (
+        options.signal?.aborted &&
+        finalAssistant.stopReason !== "stop" &&
+        finalAssistant.stopReason !== "length"
+      ) {
+        throw new LlmAbortError(finalAssistant.errorMessage);
+      }
+
+      if (!toolsEnabled && toolUseBlocksFromAssistant(finalAssistant).length > 0) {
+        throw new LlmRequestError(
+          `LLM model '${runtime?.model}' on endpoint '${runtime?.endpointId}' returned a tool call even though tools are disabled for that model.`,
+          {
+            code: "provider",
+            retryable: false,
+            partialOutput: lastText.length > 0,
+          },
+        );
+      }
+      if (finalAssistant.stopReason === "aborted") {
+        throw new LlmAbortError(finalAssistant.errorMessage);
+      }
+      if (finalAssistant.stopReason === "error") {
+        if (
+          isContextOverflow(finalAssistant, model.contextWindow) ||
+          assistantErrorLooksLikeOverflow(finalAssistant.errorMessage)
+        ) {
+          const recovery = await compact(true);
+          if (!recovery.compacted) {
+            throw new LlmContextOverflowError(finalAssistant.errorMessage ?? "Context overflow");
+          }
+          // Reuse the same Agent; next iteration refreshes messages from compacted history.
+          continue;
+        }
+        throw new LlmRequestError(finalAssistant.errorMessage ?? "LLM request failed", {
+          code: "provider",
+          retryable: false,
+          partialOutput: lastText.length > 0,
+        });
+      }
+
+      const baselineCount = historyToAgentMessages(options.history).length;
+      const produced = agent.state.messages.slice(baselineCount);
+      for (const message of produced) {
+        if (message.role === "assistant") {
+          const toolCalls = toolUseBlocksFromAssistant(message);
+          const text = extractAssistantText(message);
+          options.history.addAssistantContent([
+            ...(text ? [{ type: "text" as const, text }] : []),
+            ...toolCalls,
+          ]);
+          recordUsage(usageFromAssistant(message), stateContextTokenCount);
+        } else if (message.role === "toolResult") {
+          options.history.addToolResults([
+            {
+              type: "tool_result",
+              toolUseId: message.toolCallId,
+              content: message.content
+                .filter((block) => block.type === "text")
+                .map((block) => block.text)
+                .join(""),
+              isError: message.isError === true,
+            },
+          ]);
+        }
+      }
+
+      debug("loop", "turn", {
+        iteration,
+        stop_reason: finalAssistant.stopReason,
+        tool_calls: toolBox.toolCalls.length,
+        engine: "pi-agent-core",
+      });
+
+      if (beforeNextTurn) {
+        await beforeNextTurn(options.hub, options.signal);
+      }
+
+      return {
+        status: "completed",
+        response: options.history.latestAssistantText(),
+        usage: { ...usage },
+      };
     }
-
-    debug("loop", "turn", {
-      iteration,
-      stop_reason: finalAssistant.stopReason,
-      tool_calls: toolBox.toolCalls.length,
-      engine: "pi-agent-core",
-    });
-
-    if (beforeNextTurn) {
-      await beforeNextTurn(options.hub, options.signal);
-    }
-
-    // pi already continued through tool results to a final assistant reply when needed.
-    return {
-      status: "completed",
-      response: options.history.latestAssistantText(),
-      usage: { ...usage },
-    };
+  } finally {
+    disposeAgent();
   }
 
   throw new Error(

@@ -1,6 +1,12 @@
-import { isContextOverflow, type Model } from "@earendil-works/pi-ai";
+import {
+  clampThinkingLevel,
+  isContextOverflow,
+  type Model,
+  type ModelThinkingLevel,
+} from "@earendil-works/pi-ai";
 
 import { type LlmAdapterConfig, resolveEnforcedMaxOutputTokens } from "../llm/adapter-config";
+import { resolvePiThinkingLevel } from "../llm/thinking";
 import {
   LlmAbortError,
   type LlmAdapter,
@@ -21,34 +27,21 @@ import {
 } from "./models";
 import { chatOptionsToContext, responseFromAssistant } from "./stream-bridge";
 
-function thinkingLevelFromConfig(
-  config: LlmAdapterConfig,
-): "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | undefined {
-  if (!config.thinking?.enabled) {
-    return config.reasoningEffort && config.reasoningEffort !== "none" ? undefined : "off";
-  }
-  const effort = config.thinking.effort ?? config.reasoningEffort;
-  if (!effort || effort === "none") {
-    return "medium";
-  }
-  if (effort === "max") {
-    return "xhigh";
-  }
-  return effort;
-}
-
 /**
  * Production LlmAdapter backed by pi-ai Models.streamSimple.
  *
  * Auth is pi-primary: Sloppy profile resolution seeds `SloppyPiCredentialStore`
  * (API keys) or the Codex CLI oauth file (`openai-codex`). Requests always go
  * through `Models.streamSimple` so provider auth/refresh matches base pi.
+ *
+ * Agent turns use this adapter's model + thinking level with a direct StreamFn;
+ * `chat()` remains for compaction summaries and non-Agent callers.
  */
 export class PiLlmAdapter implements LlmAdapter {
   readonly runtimeDescriptor: LlmRuntimeDescriptor;
   readonly model: Model<string>;
   private readonly apiKey?: string;
-  private readonly thinkingLevel?: ReturnType<typeof thinkingLevelFromConfig>;
+  private readonly thinkingLevel: ModelThinkingLevel;
   private readonly protocol: LlmAdapterConfig["protocol"];
   private readonly codexAuthPath?: string;
   private readonly providerId: string;
@@ -56,7 +49,7 @@ export class PiLlmAdapter implements LlmAdapter {
   constructor(config: LlmAdapterConfig) {
     this.model = resolvePiModel(config);
     this.apiKey = config.apiKey;
-    this.thinkingLevel = thinkingLevelFromConfig(config);
+    this.thinkingLevel = clampThinkingLevel(this.model, resolvePiThinkingLevel(config));
     this.protocol = config.protocol;
     this.codexAuthPath = config.codexAuthPath;
     this.providerId = endpointIdToPiProvider(config.endpointId, config.protocol);
@@ -68,6 +61,16 @@ export class PiLlmAdapter implements LlmAdapter {
       capabilities: config.capabilities ?? {},
       ownsToolLoop: false,
     };
+  }
+
+  /** Pi thinking level already clamped to the model's supported set. */
+  resolveThinkingLevel(): ModelThinkingLevel {
+    return this.thinkingLevel;
+  }
+
+  /** Seed/refresh the shared pi credential store before a stream or chat call. */
+  async ensureCredentials(signal?: AbortSignal): Promise<void> {
+    await this.syncCredentials(signal);
   }
 
   async chat(options: LlmChatOptions): Promise<LlmResponse> {
@@ -123,6 +126,7 @@ export class PiLlmAdapter implements LlmAdapter {
 
   async countTextTokens(text: string, _options?: { signal?: AbortSignal }): Promise<LlmTokenCount> {
     void _options;
+    // Match pi-agent-core `estimateTokens` text heuristic (chars/4).
     return {
       tokens: Math.ceil(text.length / 4),
       source: "local",

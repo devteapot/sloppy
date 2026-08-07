@@ -191,7 +191,9 @@ function emptyUsage(): AssistantMessage["usage"] {
 
 /**
  * Build a pi StreamFn that delegates to an existing Sloppy LlmAdapter.
- * Used so the pi Agent loop can host both production pi-ai models and test mocks.
+ *
+ * Used for test doubles and non-pi adapters. Production `PiLlmAdapter` turns
+ * use `Models.streamSimple` directly via `tryResolveProductionStream`.
  *
  * Live `onText` / `onThinking` callbacks preserve Sloppy thinking metadata that
  * pi's event stream cannot carry; pi events are still emitted for agent-core.

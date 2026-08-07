@@ -1,40 +1,21 @@
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import { Type } from "typebox";
 
-import type { SloppyConfig } from "../config/schema";
-import type { ProviderRuntimeHub } from "../core/hub";
-import type {
-  AgentToolEvent,
-  AgentToolInvocation,
-  LocalRuntimeTool,
-  PendingApprovalContinuation,
-  RunLoopHooks,
-} from "../core/loop/contracts";
+import type { PendingApprovalContinuation } from "../core/loop/contracts";
 import { executeToolCall } from "../core/loop/tool-executor";
-import type { RuntimeToolSet } from "../core/tools";
 import {
   isLlmAbortError,
   type ToolResultContentBlock,
   type ToolUseContentBlock,
 } from "../llm/types";
 
-export type SloppyPiToolHost = {
-  hub: ProviderRuntimeHub;
-  config: SloppyConfig;
-  toolSet: RuntimeToolSet;
-  localTools: LocalRuntimeTool[];
-  iteration: number;
-  onToolCall?: (summary: string) => void;
-  onToolResult?: (summary: string) => void;
-  onToolEvent?: (event: AgentToolEvent) => void;
-  toolPolicy?: RunLoopHooks["toolPolicy"];
-  transformInvoke?: RunLoopHooks["transformInvoke"];
-  roleId?: string;
-  signal?: AbortSignal;
-};
+import type { SloppyPiToolHost } from "./tool-host";
+
+export type { AgentToolInvocation } from "../core/loop/contracts";
+export type { SloppyPiToolHost } from "./tool-host";
 
 function resolutionExecutionMode(
-  toolSet: RuntimeToolSet,
+  toolSet: SloppyPiToolHost["toolSet"],
   toolName: string,
 ): "parallel" | "sequential" {
   const resolution = toolSet.resolve(toolName);
@@ -47,17 +28,66 @@ function resolutionExecutionMode(
   return resolution.idempotent && !resolution.dangerous ? "parallel" : "sequential";
 }
 
+export type SloppyToolBox = {
+  toolCalls: ToolUseContentBlock[];
+  completedResults: Array<{ toolCallId: string; block: ToolResultContentBlock }>;
+  pendingApproval: PendingApprovalContinuation | null;
+};
+
+/**
+ * After pi finishes a parallel tool batch, rebuild approval continuation so
+ * pre-barrier results and post-barrier deferred results match tool-scheduler.
+ */
+export function finalizePendingApproval(box: SloppyToolBox): PendingApprovalContinuation | null {
+  const pending = box.pendingApproval;
+  if (!pending) {
+    return null;
+  }
+
+  const blockedId = pending.blockedInvocation.toolUseId;
+  const blockedIndex = box.toolCalls.findIndex((call) => call.id === blockedId);
+  const completedById = new Map(
+    box.completedResults.map((item) => [item.toolCallId, item.block] as const),
+  );
+
+  const toolResults: ToolResultContentBlock[] = [];
+  const deferredToolResults: NonNullable<PendingApprovalContinuation["deferredToolResults"]> = [];
+
+  for (let index = 0; index < box.toolCalls.length; index += 1) {
+    const call = box.toolCalls[index];
+    if (!call || call.id === blockedId) {
+      continue;
+    }
+    const block = completedById.get(call.id);
+    if (!block) {
+      continue;
+    }
+    if (blockedIndex >= 0 && index < blockedIndex) {
+      toolResults.push(block);
+    } else if (blockedIndex >= 0 && index > blockedIndex) {
+      deferredToolResults.push({ toolCallIndex: index, result: block });
+    } else {
+      toolResults.push(block);
+    }
+  }
+
+  return {
+    blockedInvocation: pending.blockedInvocation,
+    iteration: pending.iteration,
+    toolCalls: [...box.toolCalls],
+    nextToolCallIndex: blockedIndex >= 0 ? blockedIndex + 1 : box.toolCalls.length,
+    toolResults,
+    ...(deferredToolResults.length > 0 ? { deferredToolResults } : {}),
+  };
+}
+
 /**
  * Project Sloppy runtime tools (observation + affordance + local) as pi AgentTools.
  * Execution stays routed through Sloppy's tool executor so approvals and policy apply.
  */
 export function buildSloppyAgentTools(
   host: SloppyPiToolHost & {
-    box: {
-      toolCalls: ToolUseContentBlock[];
-      completedResults: Array<{ toolCallId: string; block: ToolResultContentBlock }>;
-      pendingApproval: PendingApprovalContinuation | null;
-    };
+    box: SloppyToolBox;
   },
 ): AgentTool[] {
   const tools: AgentTool[] = [];
@@ -94,13 +124,7 @@ export function buildSloppyAgentTools(
 }
 
 async function executeViaSloppy(
-  host: SloppyPiToolHost & {
-    box: {
-      toolCalls: ToolUseContentBlock[];
-      completedResults: Array<{ toolCallId: string; block: ToolResultContentBlock }>;
-      pendingApproval: PendingApprovalContinuation | null;
-    };
-  },
+  host: SloppyPiToolHost & { box: SloppyToolBox },
   toolCallId: string,
   toolName: string,
   args: Record<string, unknown>,
@@ -241,5 +265,3 @@ async function executeViaSloppy(
     },
   };
 }
-
-export type { AgentToolInvocation };

@@ -54,14 +54,30 @@ Rebuild the Sloppy runtime on pi-mono:
 - Catalog freshness may still need a later models.dev overlay; that is additive
   on top of pi-ai, not a reason to keep custom adapters.
 
-## Remaining dual-system seams (follow-ups)
+## Remaining dual-system seams
 
-Still Sloppy-owned or half-migrated after this auth bridge:
+Closed in the pi-primary follow-up (except TUI look / Session chrome):
 
-- Always-on `LlmAdapter.chat` ↔ stream reconstruction (`stream-bridge`) for
-  resilience wrappers and test doubles
-- Hand-maintained `src/llm/catalog.ts` vs pi provider catalogs
-- Sloppy compaction / token estimates vs unused pi harness compaction
-- Thinking config mapping vs pi thinking levels
-- `ResilientLlmAdapter` vs pi `retryAssistantCall`
-- Fresh `Agent` per outer iteration vs long-lived pi Agent + steer queues
+- Production turns use `Models.streamSimple` as a direct `StreamFn`
+  (`tryResolveProductionStream`); the chat↔stream bridge remains for test
+  doubles only. Request timeout/retry wraps the stream path; `ResilientLlmAdapter`
+  still wraps `chat()` for compaction summaries.
+- Endpoint catalog keeps Sloppy auth/routing overlays; context/output limits
+  prefer live pi-ai catalogs via `resolveEndpointModelMetadata`.
+- Compaction stays Sloppy-owned over durable history; token estimates use
+  pi-agent-core `estimateTokens`.
+- Thinking maps to pi `ModelThinkingLevel` (`resolvePiThinkingLevel` +
+  `clampThinkingLevel`) and is set on the long-lived `Agent` for the turn.
+- One `Agent` is reused across overflow-recovery iterations within a turn;
+  approval suspend still rebuilds from durable history on the next call.
+- Parallel approval suspensions share deferred-result semantics with
+  `tool-scheduler` via `finalizePendingApproval`.
+- Legacy `provider_continuation` blocks are read-only for session restore;
+  pi adapters never emit them.
+
+Still deliberately Sloppy-owned (not dual-system debt):
+
+- SLOP state trees, affordances, approvals, Session/Supervisor, ACP profiles
+- TUI look / presentation (out of scope for this seam cleanup)
+- Semantic compaction policy over durable conversation history
+- Profile/credential UX seeding the pi `CredentialStore`

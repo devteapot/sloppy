@@ -1,3 +1,4 @@
+import { estimateTokens } from "@earendil-works/pi-agent-core";
 import type { LlmTool } from "@slop-ai/consumer/browser";
 
 import type { SloppyConfig } from "../config/schema";
@@ -6,12 +7,12 @@ import type {
   ConversationMessage,
   LlmAdapter,
   LlmResponse,
+  MessageContentBlock,
 } from "../llm/types";
 import { type ConversationHistory, renderEntry } from "./history";
 
 const CHARS_PER_TOKEN_ESTIMATE = 4;
 const REQUEST_OVERHEAD_TOKENS = 32;
-const MESSAGE_OVERHEAD_TOKENS = 8;
 const SUMMARY_INPUT_TOKEN_CEILING = 32_000;
 
 const COMPACTION_SYSTEM_PROMPT = [
@@ -40,8 +41,66 @@ export function estimateTextTokens(text: string): number {
   return Math.ceil(text.length / CHARS_PER_TOKEN_ESTIMATE);
 }
 
+function toPiEstimateMessage(message: ConversationMessage): Parameters<typeof estimateTokens>[0] {
+  if (message.role === "assistant") {
+    const content: Array<
+      | { type: "text"; text: string }
+      | { type: "toolCall"; id: string; name: string; arguments: Record<string, unknown> }
+    > = [];
+    for (const block of message.content) {
+      if (block.type === "text") {
+        content.push({ type: "text", text: block.text });
+      } else if (block.type === "tool_use") {
+        content.push({
+          type: "toolCall",
+          id: block.id,
+          name: block.name,
+          arguments: block.input,
+        });
+      }
+      // Legacy provider_continuation blocks are ignored for token estimates.
+    }
+    return {
+      role: "assistant",
+      content,
+      api: "openai-completions",
+      provider: "sloppy",
+      model: "estimate",
+      usage: {
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        totalTokens: 0,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+      },
+      stopReason: content.some((block) => block.type === "toolCall") ? "toolUse" : "stop",
+      timestamp: Date.now(),
+    };
+  }
+
+  const parts: Array<
+    { type: "text"; text: string } | { type: "image"; data: string; mimeType: string }
+  > = [];
+  for (const block of message.content as MessageContentBlock[]) {
+    if (block.type === "text") {
+      parts.push({ type: "text", text: block.text });
+    } else if (block.type === "image") {
+      parts.push({ type: "image", data: block.data, mimeType: block.mediaType });
+    } else if (block.type === "tool_result") {
+      parts.push({ type: "text", text: block.content });
+    }
+  }
+  return {
+    role: "user",
+    content: parts.length === 1 && parts[0]?.type === "text" ? parts[0].text : parts,
+    timestamp: Date.now(),
+  };
+}
+
+/** Token estimate aligned with pi-agent-core `estimateTokens`. */
 export function estimateMessageTokens(message: ConversationMessage): number {
-  return MESSAGE_OVERHEAD_TOKENS + estimateTextTokens(JSON.stringify(message));
+  return estimateTokens(toPiEstimateMessage(message));
 }
 
 export function estimateRequestTokens(input: {

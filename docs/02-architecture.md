@@ -70,8 +70,10 @@ substantial mechanics:
 - `core/loop.ts` delegates model-turn orchestration to `src/pi/run-loop.ts`
   (pi-agent-core). `core/loop/tool-executor.ts` owns one Sloppy tool invocation
   and `tool-scheduler.ts` owns approval-resume ordering for suspended batches.
-- `src/pi/` owns the pi-mono bridge: model resolution (`pi-ai`), agent turns
-  (`pi-agent-core`), message conversion, and affordance→AgentTool projection.
+- `src/pi/` owns the pi-mono bridge: model resolution (`pi-ai`), direct
+  `Models.streamSimple` production turns, agent turns (`pi-agent-core`),
+  message conversion, and affordance→AgentTool projection. The chat↔stream
+  bridge is retained for test doubles only.
 - `ConsumerHub` remains the state/query/invoke and policy boundary, while
   `provider-connection.ts` owns connection teardown mechanics and
   `dangerous-affordance-index.ts` owns safety metadata discovered from trees.
@@ -288,9 +290,10 @@ therefore does not expose `maxOutputTokens` as enforceable runtime state. Native
 in the typed Session snapshot and compact `/llm` projection.
 
 Native requests run through the configured `llm.requestPolicy` timeout and
-bounded transient retry layer. Retries stop after any text or thinking output
-has been emitted, so runtime policy cannot duplicate a partially streamed
-assistant response.
+bounded transient retry layer on both the production `Models.streamSimple`
+path and `LlmAdapter.chat` (compaction). Retries stop after any text,
+thinking, or tool-call content has been emitted, so runtime policy cannot
+duplicate a partially streamed assistant response.
 
 Each live typed Session holds a binding-registry lease for its effective LLM
 profile. A Supervisor shares the registry across its per-Session profile
@@ -335,15 +338,11 @@ protocol-level ACP behaviors rather than Grok-specific runtime branches.
 
 Portable conversation history is owned above replaceable native Agent
 instances, so changing a native profile or model does not silently reset the
-conversation. Provider-native continuation data is stored in private
-`provider_continuation` blocks tagged by protocol, endpoint, model, and an
-opaque hash of wire origin plus credential/account identity. An adapter replays
-a block only for the exact issuer that created it; model, provider, URL, or
-account/key switches retain portable text/tool history and drop opaque signed
-or encrypted data. This includes exact Gemini signed Parts, Anthropic thinking
-blocks, OpenAI Responses output items, and OpenRouter `reasoning_details`.
+conversation. pi-ai adapters own provider-native continuation inside the stream
+turn; Sloppy no longer writes opaque `provider_continuation` blocks. Legacy
+blocks may still appear in restored sessions and are ignored by the pi runtime.
 ACP session agents keep their own protocol transcript and do not import or
-export those private native-history blocks.
+export private native-history blocks.
 
 Terminal model failures use structured error categories for authentication,
 invalid requests, rate limits, overload, network failures, and deadlines.

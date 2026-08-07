@@ -13,7 +13,12 @@ export {
   resetSharedPiModelsForTests,
   resolvePiModel,
 } from "./models";
+export {
+  createResilientStreamFn,
+  tryResolveProductionStream,
+  unwrapLlmAdapter,
+} from "./production-stream";
 export { type PiRunLoopOptions, runPiLoop } from "./run-loop";
 export { bridgeModelForAdapter, createStreamFnFromLlmAdapter } from "./stream-bridge";
 export { syncPiProviderCredential } from "./sync-credentials";
-export { buildSloppyAgentTools } from "./tools";
+export { buildSloppyAgentTools, finalizePendingApproval } from "./tools";

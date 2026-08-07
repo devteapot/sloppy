@@ -75,8 +75,9 @@ export interface ProviderContinuationIssuer {
 }
 
 /**
- * Opaque provider-native state that must survive in private conversation history.
- * Only the adapter matching every issuer field may interpret or replay `data`.
+ * Opaque provider-native state that older native adapters could persist.
+ * pi-backed adapters never emit these blocks; retained only so restored
+ * sessions with legacy history remain loadable.
  */
 export interface ProviderContinuationContentBlock {
   type: "provider_continuation";
@@ -327,17 +328,4 @@ export function normalizeLlmError(error: unknown, signal?: AbortSignal): unknown
     }
   }
   return error;
-}
-
-export function isProviderContinuationFor(
-  block: MessageContentBlock,
-  issuer: ProviderContinuationIssuer,
-): block is ProviderContinuationContentBlock {
-  return (
-    block.type === "provider_continuation" &&
-    block.issuer.protocol === issuer.protocol &&
-    block.issuer.provider === issuer.provider &&
-    block.issuer.model === issuer.model &&
-    block.issuer.scope === issuer.scope
-  );
 }

@@ -240,7 +240,7 @@ export function normalizeLlmRequestError(
   });
 }
 
-function sleepWithAbort(milliseconds: number, signal?: AbortSignal): Promise<void> {
+export function sleepWithAbort(milliseconds: number, signal?: AbortSignal): Promise<void> {
   if (milliseconds <= 0) {
     return Promise.resolve();
   }
@@ -268,6 +268,16 @@ export class ResilientLlmAdapter implements LlmAdapter {
   private readonly policy: Readonly<LlmRequestPolicy>;
   private readonly sleep: (milliseconds: number, signal?: AbortSignal) => Promise<void>;
   private readonly now: () => number;
+
+  /** Inner adapter (e.g. PiLlmAdapter) before timeout/retry wrapping. */
+  get underlying(): LlmAdapter {
+    return this.adapter;
+  }
+
+  /** Frozen request policy applied to `chat` (and production stream wrapping). */
+  get requestPolicy(): Readonly<LlmRequestPolicy> {
+    return this.policy;
+  }
 
   constructor(
     private readonly adapter: LlmAdapter,

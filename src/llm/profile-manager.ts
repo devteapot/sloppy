@@ -14,7 +14,11 @@ import {
   type SloppyConfig,
 } from "../config/schema";
 import { syncPiProviderCredential } from "../pi/sync-credentials";
-import { endpointRequiresCredential, getDefaultEndpointModel } from "./catalog";
+import {
+  endpointRequiresCredential,
+  getDefaultEndpointModel,
+  resolveEndpointModelMetadata,
+} from "./catalog";
 import {
   CredentialResolver,
   type LlmKeySource,
@@ -1028,7 +1032,9 @@ export class LlmProfileManager {
       validateNativeEndpointRuntime(profile.endpointId, endpoint, profile.model, resolvedHeaders) ??
       validateResolvedLlmRequestPolicy(resolveLlmRequestPolicy(config.llm));
     const credential = await this.credentials.resolve(profile, endpoint);
-    const metadata = endpoint.models[profile.model];
+    const metadata =
+      resolveEndpointModelMetadata(endpoint, profile.model, profile.endpointId) ??
+      endpoint.models[profile.model];
     const reasoningEffort = resolveProfileReasoningEffort(config.llm, profile);
     return {
       ...profile,

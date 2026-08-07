@@ -1,3 +1,5 @@
+import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
+
 import type {
   LlmProtocol,
   LlmReasoningEffort,
@@ -6,6 +8,7 @@ import type {
   LlmThinkingDisplay,
   LlmThinkingEffectiveReason,
 } from "../config/schema";
+import type { LlmAdapterConfig } from "./adapter-config";
 
 export type EffectiveThinkingConfig = LlmThinkingConfig & {
   effectiveEnabled: boolean;
@@ -106,4 +109,24 @@ export function resolveEffectiveThinkingConfig(options: {
     effectiveReason,
     effectiveEffort: options.reasoningEffort ?? normalized.effort,
   };
+}
+
+/**
+ * Map Sloppy thinking config onto a pi `ModelThinkingLevel`.
+ * Callers should still `clampThinkingLevel(model, …)` for provider support.
+ */
+export function resolvePiThinkingLevel(
+  config: Pick<LlmAdapterConfig, "thinking" | "reasoningEffort">,
+): ModelThinkingLevel {
+  if (!config.thinking?.enabled) {
+    return "off";
+  }
+  const effort = config.thinking.effort ?? config.reasoningEffort;
+  if (!effort || effort === "none") {
+    return "medium";
+  }
+  if (effort === "max") {
+    return "xhigh";
+  }
+  return effort;
 }
