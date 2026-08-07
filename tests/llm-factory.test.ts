@@ -44,7 +44,7 @@ describe("createLlmAdapter", () => {
       }),
     );
 
-    expect(adapter.constructor.name).toBe("GeminiAdapter");
+    expect(adapter.constructor.name).toBe("PiLlmAdapter");
   });
 
   test("creates the OpenAI-compatible adapter for Ollama without an API key", () => {
@@ -58,7 +58,7 @@ describe("createLlmAdapter", () => {
       }),
     );
 
-    expect(adapter.constructor.name).toBe("OpenAICompatibleAdapter");
+    expect(adapter.constructor.name).toBe("PiLlmAdapter");
   });
 
   test("attaches provider-neutral model limits and capabilities", () => {
@@ -85,7 +85,7 @@ describe("createLlmAdapter", () => {
     expect(resolveLlmMaxTokens(adapter, 4096)).toBe(512);
   });
 
-  test("creates the native OpenAI Codex adapter without an API key", () => {
+  test("creates the native OpenAI Codex adapter through pi-ai", () => {
     const adapter = createLlmAdapter(
       createConfig({
         endpointId: "openai-codex",
@@ -97,12 +97,12 @@ describe("createLlmAdapter", () => {
       }),
     );
 
-    expect(adapter.constructor.name).toBe("OpenAICodexAdapter");
+    expect(adapter.constructor.name).toBe("PiLlmAdapter");
     expect(getLlmRuntimeDescriptor(adapter)?.maxOutputTokens).toBeUndefined();
     expect(resolveLlmMaxTokens(adapter, 4096)).toBe(4096);
   });
 
-  test("creates the generic OpenAI Responses adapter", () => {
+  test("creates the generic OpenAI Responses adapter through pi-ai", () => {
     const adapter = createLlmAdapter(
       createConfig({
         endpointId: "openai",
@@ -113,10 +113,10 @@ describe("createLlmAdapter", () => {
       }),
     );
 
-    expect(adapter.constructor.name).toBe("OpenAIResponsesAdapter");
+    expect(adapter.constructor.name).toBe("PiLlmAdapter");
   });
 
-  test("creates the xAI Responses adapter through the shared protocol driver", () => {
+  test("creates the xAI Responses adapter through the shared pi protocol driver", () => {
     const adapter = createLlmAdapter(
       createConfig({
         endpointId: "xai",
@@ -129,7 +129,7 @@ describe("createLlmAdapter", () => {
       }),
     );
 
-    expect(adapter.constructor.name).toBe("OpenAIResponsesAdapter");
+    expect(adapter.constructor.name).toBe("PiLlmAdapter");
     expect(getLlmRuntimeDescriptor(adapter)).toMatchObject({
       endpointId: "xai",
       protocol: "openai-responses",

@@ -11,7 +11,6 @@ import {
 } from "./node-mappers";
 import type {
   ApprovalMode,
-  CreateGoalInput,
   InspectQueryOptions,
   SaveProfileInput,
   SessionClientEvent,
@@ -200,27 +199,8 @@ export class SessionClient {
     return this.call(() => this.ensureApi().cancelQueuedMessage(id));
   }
 
-  async createGoal(input: CreateGoalInput): Promise<ResultMessage> {
-    return this.invokePlugin("persistent-goal", "create", {
-      objective: input.objective,
-      ...(input.tokenBudget !== undefined && { token_budget: input.tokenBudget }),
-    });
-  }
-
-  async pauseGoal(message?: string): Promise<ResultMessage> {
-    return this.invokePlugin("persistent-goal", "pause", message ? { message } : undefined);
-  }
-
-  async resumeGoal(message?: string): Promise<ResultMessage> {
-    return this.invokePlugin("persistent-goal", "resume", message ? { message } : undefined);
-  }
-
-  async completeGoal(message?: string): Promise<ResultMessage> {
-    return this.invokePlugin("persistent-goal", "complete", message ? { message } : undefined);
-  }
-
-  async clearGoal(): Promise<ResultMessage> {
-    return this.invokePlugin("persistent-goal", "clear");
+  async clearQueuedMessages(): Promise<ResultMessage> {
+    return this.call(() => this.ensureApi().clearQueuedMessages());
   }
 
   async invokePlugin(

@@ -28,14 +28,11 @@ Pre-alpha, but no longer docs-only.
 Current checked-in implementation includes:
 
 - Bun + TypeScript project scaffold
-- provider-native LLM adapter layer with:
-  - native Anthropic/Claude support
-  - native OpenAI Responses support for OpenAI and xAI/Grok
-  - OpenAI-compatible Chat Completions support for OpenRouter, Ollama, and custom routers
-  - native OpenAI Codex subscription support through the Codex CLI auth store
-  - native Gemini support
-  - exact-issuer replay of private Anthropic thinking signatures, Gemini thought
-    signatures, and OpenAI encrypted reasoning items across tool turns
+- pi-mono foundation for agent turns and LLM transport:
+  - `@earendil-works/pi-agent-core` for the agent loop and tool continuation
+  - `@earendil-works/pi-ai` for Anthropic, OpenAI, Gemini, xAI, OpenRouter,
+    Codex, and OpenAI-compatible/local endpoints
+  - Sloppy-owned SLOP state injection, affordance tools, and approvals on top
 - consumer hub for first-party plugin and live-discovered SLOP providers
 - typed runtime-service registry for stable same-process collaboration between
   first-party capabilities, without sending internal calls through SLOP
@@ -220,13 +217,13 @@ These providers are currently implemented as in-process SLOP providers:
 - `memory` for persistent recall-like state, search, compaction, and approval-gated destructive clears
 - `skills` for skill-based progressive skill loading (`skill_view`), supporting files, nested `metadata.sloppy`, agent-managed skill edits (`skill_manage`), proposed skill activation, and approval-gated persistent workspace/global writes
 - `meta-runtime` for evolving internal agent-to-agent topology through SLOP state, including typed route dispatch to delegated agents or messaging channels, route matchers over envelope body/topic/channel/metadata, topology proposals, experiment/evaluation records, per-profile/per-agent skill-version context for routed children, scoped persistence, and child capability-mask enforcement. Runtime architect prompts, repair/triage playbooks, automatic evidence scoring, and reusable topology pattern authoring should be expressed as skills over this state rather than long-term provider policy.
-- `browser` for tab state, navigation history, and simulated screenshots
+- `browser` for SIMULATED tab/history/screenshot stubs (no real browser; opt-in)
 - `web` for search/read operations plus browsed-history state
 - `cron` for scheduled jobs and job lifecycle state
 - `messaging` for channel/message history and send affordances
 - `delegation` for background child-session lifecycle state, explicit wait joins, follow-up messages, approval forwarding, result retrieval, close controls, and optional ACP-backed child execution
 - `spec` for active specs, requirements, decisions, and proposed spec changes
-- `vision` for simulated image-generation and image-analysis workflows
+- `vision` for SIMULATED image-generation/analysis stubs (no real vision model; opt-in)
 - `mcp` for opt-in Model Context Protocol compatibility, exposing configured MCP servers as SLOP state under `/servers`
 - `workspaces` for opt-in workspace/project registry state, active scope selection, and scoped config layer visibility
 - `a2a` for opt-in Agent2Agent interoperability, exposing remote Agent Cards, declared skills, and remote task lifecycle as SLOP state under `/agents` and `/tasks`
@@ -510,7 +507,7 @@ cannot be selected and stays visible until active work and profile leases have
 settled. The typed supervisor snapshot also exposes
 per-session runtime status, resume-session marker, turn state, goal status,
 queue pressure, pending approvals, and running task counts so the TUI can
-compare sessions through `/inspector sessions` without reading runtime
+compare sessions through `/runtime` without reading runtime
 internals:
 
 ```sh
@@ -535,7 +532,8 @@ bun run runtime:smoke -- --mode acp --acp-adapter claude
 
 Add `--event-log /path/to/events.jsonl` or set `SLOPPY_EVENT_LOG` to capture a
 JSONL audit trail of runtime events such as topology proposals, route dispatch,
-tool calls, provider task changes, and approvals.
+tool calls, provider task changes, and approvals. Either path also enables the
+opt-in `audit` session plugin (`plugins.audit.enabled` / `plugins.audit.logPath`).
 
 For CLI single-shot diagnostics, set `SLOPPY_CLI_METRICS_PATH` to write a
 best-effort JSON summary of the run from session state. Metrics write failures
@@ -768,11 +766,16 @@ Profiles can still include `reasoningEffort` (`none`, `minimal`, `low`,
 that expose OpenAI-style reasoning controls. Prefer protocol-specific
 `thinking` blocks for new config.
 
-First-party plugins default to the lean core: `apps`, `terminal`, and `filesystem`. Plugins can also contribute typed runtime services, deliberate SLOP provider/session projections, extension events, client-agnostic commands and presentation contributions, policy rules, audit metadata, doctor checks, startup subprocess probes, and supervisor summaries. Other provider/session plugins (`persistent-goal`, `memory`, `skills`, `web`, `browser`, `cron`, `messaging`, `vision`, `delegation`, `meta-runtime`, `spec`, `mcp`, `workspaces`, `a2a`) are opt-in. Enable and configure them in `.sloppy/config.yaml`:
+First-party plugins default to the lean core: `apps`, `terminal`, `filesystem`, and `autonomy` (approval-mode product surface). Plugins can also contribute typed runtime services, deliberate SLOP provider/session projections, extension events, client-agnostic commands and presentation contributions, policy rules, audit metadata, doctor checks, startup subprocess probes, and supervisor summaries. Other provider/session plugins (`persistent-goal`, `plan-mode`, `audit`, `memory`, `skills`, `web`, `browser`, `cron`, `messaging`, `vision`, `delegation`, `meta-runtime`, `spec`, `mcp`, `workspaces`, `a2a`) are opt-in. Enable and configure them in `.sloppy/config.yaml`:
 
 ```yaml
 plugins:
   persistent-goal:
+    enabled: true
+  audit:
+    enabled: true
+    logPath: /tmp/sloppy-events.jsonl
+  autonomy:
     enabled: true
   memory:
     enabled: true
@@ -1014,20 +1017,24 @@ app load/unload from `/available`.
 
 Useful TUI slash commands:
 
+- `/setup` opens the interactive LLM profile manager (select default, delete profile/key).
 - `/profile openai gpt-5.4` saves a native endpoint profile without a key.
-- `/profile-secret openai gpt-5.4` opens masked API-key entry.
+- `/profile-secret` is deferred in the inline TUI; use managed profile config or env keys.
 - `/profile acp sonnet --adapter claude` saves a `session-agent` adapter-backed profile.
 - `/default <profile-id>`, `/delete-profile <profile-id>`, and `/delete-key <profile-id>` manage exposed profiles.
+- `/clear` clears the composer input only. `/queue-clear` (alias `/discard-queue`) discards all queued messages.
 - `/goal <objective> [--token-budget N]` starts a persistent runtime goal.
-- `/goal`, `/goal pause`, `/goal resume`, `/goal complete`, and `/goal clear` inspect and control the active goal.
+- `/goal`, `/goal pause`, `/goal resume`, `/goal complete` (or `done`), and `/goal clear` inspect and control the active goal.
 - `/query /extensions 2` inspects generic session extension metadata, including the backing `/extensions/goal` record.
 - `/session-new [--workspace-id id] [--project-id id] [--title text]` creates and switches to a supervised session.
 - `/session-switch <session-id>` switches the TUI to another supervised session.
 - `/session-stop <session-id>` stops a live supervised session while keeping it restorable.
-- `/inspector sessions` shows supervised sessions with turn, goal, queue, approval, and task state.
-- `/runtime refresh`, `/runtime export`, `/runtime inspect [proposal-id]`, `/runtime apply <proposal-id>`, and `/runtime revert <proposal-id>` review meta-runtime state, export a portable runtime bundle, and act on topology proposals.
+- `/runtime` shows supervised sessions with turn, goal, queue, approval, and task state. Shift+Tab toggles approval mode (normal/auto) via the default-enabled `autonomy` plugin.
+- With `plugins.plan-mode.enabled: true`, `/plan-mode:plan [note]|exit|clear` enters or leaves planning-first mode (soft guidance via `/plan`, not a hard mutation block).
+- `/approval [normal|auto|toggle]` is a thin harness builtin that forwards to `plugins.autonomy` (also `/autonomy:approval`).
+- `/runtime refresh`, `/runtime export`, `/runtime inspect [proposal-id]`, `/runtime apply <proposal-id>`, and `/runtime revert <proposal-id>` query meta-runtime `/proposals` (or apply/revert a proposal), export a portable runtime bundle, and act on topology proposals.
 - `/query /llm 2` inspects the typed session snapshot; `/query <app-id>:/ 2` explicitly inspects a connected SLOP provider listed by the session.
-- `/invoke [app-id:]<path> <action> <json-object>` invokes a contextual affordance from the explicit inspector path.
+- `/invoke [app-id:]<path> <action> <json-object>` invokes a contextual affordance and opens the inspector with a status notice.
 
 The composer stays immediately editable when focused. Pending approvals interrupt
 the normal input loop with `[o/a] approve once` and `[d/esc] deny`.

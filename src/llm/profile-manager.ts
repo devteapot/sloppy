@@ -13,7 +13,12 @@ import {
   type LlmThinkingDisplay,
   type SloppyConfig,
 } from "../config/schema";
-import { endpointRequiresCredential, getDefaultEndpointModel } from "./catalog";
+import { syncPiProviderCredential } from "../pi/sync-credentials";
+import {
+  endpointRequiresCredential,
+  getDefaultEndpointModel,
+  resolveEndpointModelMetadata,
+} from "./catalog";
 import {
   CredentialResolver,
   type LlmKeySource,
@@ -796,6 +801,12 @@ export class LlmProfileManager {
       capabilities: metadata?.capabilities,
       compat: metadata?.compat,
     });
+    // pi-primary: seed Models credential store so streamSimple/getAuth own request auth.
+    await syncPiProviderCredential({
+      endpointId: targetProfile.endpointId,
+      protocol: endpoint.protocol,
+      apiKey: credential.apiKey,
+    });
     const adapter = new ResilientLlmAdapter(nativeAdapter, requestPolicy);
     this.adapterCache.set(cacheKey, { fingerprint, adapter });
     return adapter;
@@ -1021,7 +1032,9 @@ export class LlmProfileManager {
       validateNativeEndpointRuntime(profile.endpointId, endpoint, profile.model, resolvedHeaders) ??
       validateResolvedLlmRequestPolicy(resolveLlmRequestPolicy(config.llm));
     const credential = await this.credentials.resolve(profile, endpoint);
-    const metadata = endpoint.models[profile.model];
+    const metadata =
+      resolveEndpointModelMetadata(endpoint, profile.model, profile.endpointId) ??
+      endpoint.models[profile.model];
     const reasoningEffort = resolveProfileReasoningEffort(config.llm, profile);
     return {
       ...profile,

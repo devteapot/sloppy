@@ -39,7 +39,7 @@ export class VisionProvider {
 
     this.server = createSlopServer({
       id: "vision",
-      name: "Vision",
+      name: "Vision (simulated)",
     });
     this.approvals = new ProviderApprovalManager(this.server);
 
@@ -176,8 +176,10 @@ export class VisionProvider {
         analyses_done: readyAnalyses,
         cache_size: this.images.size,
         default_dimensions: `${this.defaultWidth}x${this.defaultHeight}`,
+        simulated: true,
       },
-      summary: "Vision session: image generation and analysis capabilities.",
+      summary:
+        "SIMULATED vision provider: image generation and analysis are in-memory stubs, not a real vision model.",
       actions: {
         generate_image: action(
           {
@@ -196,9 +198,9 @@ export class VisionProvider {
           async ({ prompt, width, height }) =>
             this.generateImage(prompt, width as number | undefined, height as number | undefined),
           {
-            label: "Generate Image",
+            label: "Generate Image (simulated)",
             description:
-              "Create an image from a text prompt. Returns immediately; poll /images for status.",
+              "SIMULATED: create a placeholder image record from a text prompt. Not a real image model. Returns immediately; poll /images for status.",
             estimate: "slow",
           },
         ),
@@ -211,9 +213,9 @@ export class VisionProvider {
           },
           async ({ source }) => this.analyzeImage(source as string),
           {
-            label: "Analyze Image",
+            label: "Analyze Image (simulated)",
             description:
-              "Submit an image for analysis. Returns immediately; poll /analyses for results.",
+              "SIMULATED: queue a canned analysis result. Not a real vision model. Returns immediately; poll /analyses for results.",
             estimate: "slow",
           },
         ),

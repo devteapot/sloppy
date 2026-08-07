@@ -1,10 +1,10 @@
 import {
-  Container,
   matchesKey,
   type OverlayHandle,
   ProcessTerminal,
   Text,
-  TUI,
+  type TUI,
+  TuiMainScreen,
 } from "@earendil-works/pi-tui";
 
 import type { SessionClient } from "../backend/session-client";
@@ -18,13 +18,15 @@ import { parseLocalCommand, parsePluginSlashCommand } from "../projections/comma
 import type { LocalCommand, Verbosity } from "../projections/command-types";
 import { buildCommandPaletteCommands, type PaletteCommand } from "../projections/palette-items";
 import { evaluatePluginNotifications } from "../projections/plugin-notifications";
+import { buildSetupPaletteCommands } from "../projections/setup-palette";
 import { buildSlashEntries } from "../projections/slash-catalog";
 import { ChatLog } from "./chat-log";
+import { ChatShell } from "./chat-shell";
 import { CommandPalette } from "./command-palette";
 import { CustomEditor } from "./custom-editor";
 import { sanitizeTerminalText } from "./render-safety";
 import { RouteOverlay, routeOverlayText } from "./route-overlay";
-import { type InteractionMode, StatusLine, turnStatusLabel } from "./status-line";
+import { StatusLine, turnStatusLabel } from "./status-line";
 import { dim } from "./theme";
 
 export type AppUiOptions = {
@@ -34,17 +36,16 @@ export type AppUiOptions = {
 
 export class AppUi {
   readonly tui: TUI;
-  private readonly root = new Container();
   private readonly header = new Text("sloppy");
   private readonly chatLog = new ChatLog();
   private readonly statusLine = new StatusLine();
   private readonly notice = new Text("");
   private readonly turnStatus = new Text("", 1, 0);
   private readonly editor: CustomEditor;
+  private readonly shell: ChatShell;
   private snapshot: SessionViewSnapshot | null = null;
   private supervisorSnapshot: SupervisorSnapshot | null = null;
   private route: TuiRoute = "chat";
-  private mode: InteractionMode = "default";
   private verbosity: Verbosity = "compact";
   private thinkingExpandedOverride: boolean | null = null;
   private notificationValues = new Map<string, string | undefined>();
@@ -56,7 +57,7 @@ export class AppUi {
     private readonly client: SessionClient,
     private readonly options: AppUiOptions = {},
   ) {
-    this.tui = new TUI(new ProcessTerminal());
+    this.tui = new TuiMainScreen(new ProcessTerminal());
     this.editor = new CustomEditor(this.tui);
     this.editor.onSubmit = (text) => {
       this.editor.setText("");
@@ -65,13 +66,14 @@ export class AppUi {
       });
     };
 
-    this.root.addChild(this.header);
-    this.root.addChild(this.chatLog);
-    this.root.addChild(this.notice);
-    this.root.addChild(this.turnStatus);
-    this.root.addChild(this.editor);
-    this.root.addChild(this.statusLine);
-    this.tui.addChild(this.root);
+    // Dock composer/status at the bottom so bottom-anchored overlays (setup,
+    // palette, routes) do not reflow short transcripts into a top-heavy canyon.
+    this.shell = new ChatShell(
+      [this.header, this.chatLog],
+      [this.notice, this.turnStatus, this.editor, this.statusLine],
+      () => this.tui.terminal.rows,
+    );
+    this.tui.addChild(this.shell);
     this.tui.setFocus(this.editor);
     this.tui.addInputListener((data) => {
       if (matchesKey(data, "ctrl+c")) {
@@ -85,7 +87,9 @@ export class AppUi {
         return { consume: true };
       }
       if (matchesKey(data, "shift+tab")) {
-        this.cycleMode();
+        this.setApprovalMode("toggle").catch((error: unknown) => {
+          this.setNotice(error instanceof Error ? error.message : String(error));
+        });
         return { consume: true };
       }
       if (matchesKey(data, "ctrl+o")) {
@@ -123,9 +127,8 @@ export class AppUi {
       verbosity: this.verbosity,
       thinking: this.thinkingRenderMode(),
     });
-    this.statusLine.update(snapshot, this.mode);
+    this.statusLine.update(snapshot);
     this.turnStatus.setText(dim(turnStatusLabel(snapshot)));
-    this.editor.setModeLabel(this.mode);
     this.editor.setApprovalMode(snapshot.approvalMode);
     this.editor.setWorkspaceRoot(snapshot.session.workspaceRoot);
     this.editor.setSlashEntries(buildSlashEntries(snapshot.plugins));
@@ -194,6 +197,21 @@ export class AppUi {
       this.setNotice("Composer cleared.");
       return;
     }
+    if (command.type === "queue_clear") {
+      const result = await this.client.clearQueuedMessages();
+      const cancelled =
+        result.data &&
+        typeof result.data === "object" &&
+        Array.isArray((result.data as { cancelled?: unknown }).cancelled)
+          ? ((result.data as { cancelled: string[] }).cancelled?.length ?? 0)
+          : 0;
+      this.setNotice(
+        cancelled > 0
+          ? `Discarded ${cancelled} queued message${cancelled === 1 ? "" : "s"}.`
+          : "Queue is empty.",
+      );
+      return;
+    }
     if (command.type === "help") {
       this.showRoute("help");
       return;
@@ -211,15 +229,15 @@ export class AppUi {
       return;
     }
     if (command.type === "route") {
+      if (command.route === "setup") {
+        this.showSetupManager();
+        return;
+      }
       this.showRoute(command.route);
       return;
     }
     if (command.type === "inspect_open") {
       this.showRoute("inspect");
-      return;
-    }
-    if (command.type === "goal") {
-      await this.executeGoalCommand(command);
       return;
     }
     if (command.type === "query") {
@@ -232,13 +250,28 @@ export class AppUi {
     }
     if (command.type === "invoke" || command.type === "plugin_action") {
       if (command.type === "plugin_action") {
-        await this.client.invokePlugin(command.pluginId, command.command, command.params);
+        const result = await this.client.invokePlugin(
+          command.pluginId,
+          command.command,
+          command.params,
+        );
+        this.setNotice(
+          result.status === "ok"
+            ? `${command.label} ok`
+            : `${command.label} failed${result.error?.message ? `: ${result.error.message}` : ""}`,
+        );
       } else {
-        await this.client.invokeInspect(
+        const result = await this.client.invokeInspect(
           command.path,
           command.action,
           command.params,
           command.targetId,
+        );
+        this.showRoute("inspect");
+        this.setNotice(
+          result.status === "ok"
+            ? `Invoked ${command.action} on ${command.path}`
+            : `Invoke failed${result.error?.message ? `: ${result.error.message}` : ""}`,
         );
       }
       return;
@@ -286,13 +319,33 @@ export class AppUi {
     }
     if (command.type === "profile") {
       await this.client.saveProfile(command);
+      this.setNotice(`Saved profile ${command.profileId ?? command.endpointId}.`);
+      this.showSetupManager();
+      return;
+    }
+    if (command.type === "profile_set_default") {
+      await this.client.setDefaultProfile(command.profileId);
+      this.setNotice(`Default profile: ${command.profileId}`);
+      this.showSetupManager();
+      return;
+    }
+    if (command.type === "profile_delete") {
+      await this.client.deleteProfile(command.profileId);
+      this.setNotice(`Deleted profile ${command.profileId}`);
+      this.showSetupManager();
+      return;
+    }
+    if (command.type === "profile_delete_key") {
+      await this.client.deleteApiKey(command.profileId);
+      this.setNotice(`Deleted API key for ${command.profileId}`);
+      this.showSetupManager();
       return;
     }
     if (command.type === "profile_secret") {
       this.setNotice(
-        "Masked profile-secret entry is deferred; use managed profile config for now.",
+        "Masked profile-secret entry is deferred; use managed profile config or env keys for now.",
       );
-      this.showRoute("setup");
+      this.showSetupManager();
       return;
     }
     if (command.type === "rejected" || command.type === "unknown") {
@@ -302,46 +355,53 @@ export class AppUi {
     }
   }
 
-  private async executeGoalCommand(
-    command: Extract<LocalCommand, { type: "goal" }>,
-  ): Promise<void> {
-    if (command.action === "show") {
-      this.showRoute("runtime");
-      return;
-    }
-    if (command.action === "create" && command.objective) {
-      await this.client.createGoal({
-        objective: command.objective,
-        tokenBudget: command.tokenBudget,
-      });
-    } else if (command.action === "pause") {
-      await this.client.pauseGoal(command.message);
-    } else if (command.action === "resume") {
-      await this.client.resumeGoal(command.message);
-    } else if (command.action === "complete") {
-      await this.client.completeGoal(command.message);
-    } else if (command.action === "clear") {
-      await this.client.clearGoal();
-    }
-  }
-
   private async executeRuntimeCommand(
     command: Extract<LocalCommand, { type: "runtime" }>,
   ): Promise<void> {
     if (command.action === "refresh") {
       await this.client.queryInspect("/session", 1, "session-proxy:meta-runtime");
-    } else if (command.action === "export") {
-      await this.client.invokeInspect(
+      this.showRoute("inspect");
+      this.setNotice("Queried meta-runtime /session.");
+      return;
+    }
+    if (command.action === "export") {
+      const result = await this.client.invokeInspect(
         "/session",
         "export_bundle",
         {},
         "session-proxy:meta-runtime",
       );
-    } else if (command.proposalId) {
+      this.showRoute("inspect");
+      this.setNotice(
+        result.status === "ok"
+          ? "Exported meta-runtime bundle."
+          : `Export failed${result.error?.message ? `: ${result.error.message}` : ""}`,
+      );
+      return;
+    }
+    if (command.action === "inspect") {
+      const path = command.proposalId ? `/proposals/${command.proposalId}` : "/proposals";
+      await this.client.queryInspect(path, 2, "session-proxy:meta-runtime");
+      this.showRoute("inspect");
+      this.setNotice(`Queried meta-runtime ${path}.`);
+      return;
+    }
+    if (command.proposalId) {
       const path = `/proposals/${command.proposalId}`;
-      const action =
-        command.action === "inspect" ? "inspect_proposal" : `${command.action}_proposal`;
-      await this.client.invokeInspect(path, action, {}, "session-proxy:meta-runtime");
+      const action = `${command.action}_proposal`;
+      const result = await this.client.invokeInspect(
+        path,
+        action,
+        {},
+        "session-proxy:meta-runtime",
+      );
+      this.showRoute("inspect");
+      this.setNotice(
+        result.status === "ok"
+          ? `${command.action} ${command.proposalId}`
+          : `${command.action} failed${result.error?.message ? `: ${result.error.message}` : ""}`,
+      );
+      return;
     }
     this.showRoute("runtime");
   }
@@ -377,7 +437,48 @@ export class AppUi {
     this.paletteOverlay = this.tui.showOverlay(palette, {
       anchor: "bottom-center",
       width: "80%",
-      maxHeight: "50%",
+      // Cap to the picker itself; the docked chat shell keeps composer chrome stable.
+      maxHeight: Math.min(16, commands.length + 2),
+      margin: { bottom: 1 },
+    });
+  }
+
+  /** Interactive LLM profile manager opened by `/setup`. */
+  private showSetupManager(): void {
+    if (!this.snapshot) {
+      return;
+    }
+    // One surface only: the picker. Stacking the setup route overlay underneath
+    // paints both at bottom-center and garbles the SelectList rows.
+    this.hideRoute();
+    this.hidePalette();
+    const status = [
+      `LLM: ${this.snapshot.llm.status}`,
+      this.snapshot.llm.message,
+      this.snapshot.llm.secureStoreStatus
+        ? `Secure store: ${this.snapshot.llm.secureStoreKind ?? "unknown"} (${this.snapshot.llm.secureStoreStatus})`
+        : undefined,
+    ]
+      .filter((part): part is string => Boolean(part?.trim()))
+      .join(" — ");
+    this.setNotice(status);
+    const commands = buildSetupPaletteCommands(this.snapshot);
+    const palette = new CommandPalette(
+      this.tui,
+      commands,
+      (command: PaletteCommand) => {
+        this.hidePalette();
+        this.executeCommand(command.command).catch((error: unknown) => {
+          this.setNotice(error instanceof Error ? error.message : String(error));
+        });
+      },
+      () => this.hidePalette(),
+    );
+    this.paletteOverlay = this.tui.showOverlay(palette, {
+      anchor: "bottom-center",
+      width: "80%",
+      maxHeight: Math.min(16, commands.length + 2),
+      margin: { bottom: 1 },
     });
   }
 
@@ -398,26 +499,39 @@ export class AppUi {
     this.route = "chat";
   }
 
-  private cycleMode(): void {
-    const modes: InteractionMode[] = ["default", "plan"];
-    const next = modes[(modes.indexOf(this.mode) + 1) % modes.length] ?? "default";
-    this.mode = next;
-    this.editor.setModeLabel(this.mode);
-    if (this.snapshot) {
-      this.statusLine.update(this.snapshot, this.mode);
-    }
-  }
-
   private async setApprovalMode(mode: ApprovalMode | "show" | "toggle"): Promise<void> {
-    const current = this.snapshot?.approvalMode ?? "normal";
-    if (mode === "show") {
-      this.setNotice(`Approval mode: ${current}`);
+    const autonomy = this.snapshot?.plugins.find((plugin) => plugin.id === "autonomy");
+    if (!autonomy) {
+      this.setNotice("enable plugins.autonomy");
       return;
     }
-    const next = mode === "toggle" ? (current === "auto" ? "normal" : "auto") : mode;
-    await this.client.setApprovalMode(next);
-    this.setNotice(`Approval mode: ${next}`);
-    this.editor.setApprovalMode(next);
+
+    const current = this.snapshot?.approvalMode ?? "normal";
+    try {
+      if (mode === "show") {
+        const result = await this.client.invokePlugin("autonomy", "show");
+        const data =
+          result.data && typeof result.data === "object"
+            ? (result.data as { mode?: string })
+            : undefined;
+        this.setNotice(`Approval mode: ${data?.mode ?? current}`);
+        return;
+      }
+
+      const next = mode === "toggle" ? (current === "auto" ? "normal" : "auto") : mode;
+      const command = mode === "toggle" ? "toggle" : "set_mode";
+      const params = mode === "toggle" ? undefined : { mode: next };
+      const result = await this.client.invokePlugin("autonomy", command, params);
+      const data =
+        result.data && typeof result.data === "object"
+          ? (result.data as { mode?: ApprovalMode })
+          : undefined;
+      const applied = data?.mode ?? next;
+      this.setNotice(`Approval mode: ${applied}`);
+      this.editor.setApprovalMode(applied);
+    } catch (error) {
+      this.setNotice(error instanceof Error ? error.message : String(error));
+    }
   }
 
   private async reloadConfig(target: "session" | "supervisor"): Promise<void> {

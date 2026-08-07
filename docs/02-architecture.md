@@ -12,8 +12,8 @@ graphs. Those are compositions over SLOP providers.
 
 The default runtime includes:
 
-- `Agent` loop and LLM adapters
-- `ConsumerHub` for state subscriptions, query, invoke, and policy checks
+- pi-mono agent loop (`@earendil-works/pi-agent-core`) and LLM transport (`@earendil-works/pi-ai`)
+- SLOP ConsumerHub for state subscriptions, query, invoke, and policy checks
 - typed session and supervisor client APIs for UI and API consumers
 - deliberate SLOP projections for agent context and dynamic providers
 - durable public session snapshots with explicit stale-turn recovery
@@ -21,6 +21,11 @@ The default runtime includes:
 - approval queue and generic dangerous-action policy
 - first-party plugin catalog and runtime plugin manager
 - default first-party plugins: `apps`, `terminal`, and `filesystem`
+
+Sloppy does not own provider protocol clients or ordinary turn-loop plumbing.
+Those come from pi-mono. Sloppy owns the SLOP-native boundary: state trees,
+contextual affordances, ephemeral `<slop-state>` injection, approvals, plugins,
+and the typed Session/Supervisor APIs.
 
 The kernel has no hard-coded orchestrator role, scheduler, task DAG, or
 workflow-specific lifecycle hooks. Roles remain generic prompt/policy profiles.
@@ -62,9 +67,13 @@ behind it without changing consumers or widening the SLOP projection.
 The implementation keeps orchestration entrypoints separate from independently
 substantial mechanics:
 
-- `core/loop.ts` owns model-turn orchestration; `core/loop/tool-executor.ts`
-  owns one tool invocation and `tool-scheduler.ts` owns ordering, bounded safe
-  concurrency, and approval barriers.
+- `core/loop.ts` delegates model-turn orchestration to `src/pi/run-loop.ts`
+  (pi-agent-core). `core/loop/tool-executor.ts` owns one Sloppy tool invocation
+  and `tool-scheduler.ts` owns approval-resume ordering for suspended batches.
+- `src/pi/` owns the pi-mono bridge: model resolution (`pi-ai`), direct
+  `Models.streamSimple` production turns, agent turns (`pi-agent-core`),
+  message conversion, and affordance→AgentTool projection. The chat↔stream
+  bridge is retained for test doubles only.
 - `ConsumerHub` remains the state/query/invoke and policy boundary, while
   `provider-connection.ts` owns connection teardown mechanics and
   `dangerous-affordance-index.ts` owns safety metadata discovered from trees.
@@ -126,9 +135,10 @@ queryable collection items rather than one opaque result array.
 
 Built-in capabilities ship as plugins, not privileged runtime branches. A plugin
 is the first-party package and catalog unit; each plugin contributes one or more
-providers and/or a session plugin. Optional plugins include `persistent-goal`,
-`memory`, `skills`, `web`, `browser`, `cron`, `messaging`, `vision`,
-`delegation`, `spec`, `mcp`, `workspaces`, `a2a`, and `meta-runtime`.
+providers and/or a session plugin. Optional plugins include `persistent-goal`, `plan-mode`, `audit`, `autonomy`
+(default-enabled approval-mode product surface), `memory`, `skills`, `web`,
+`browser`, `cron`, `messaging`, `vision`, `delegation`, `spec`, `mcp`,
+`workspaces`, `a2a`, and `meta-runtime`.
 
 Session services expose one local Unix socket speaking the versioned typed
 client protocol. Remote clients connect through `sloppy gateway` at
@@ -281,9 +291,10 @@ therefore does not expose `maxOutputTokens` as enforceable runtime state. Native
 in the typed Session snapshot and compact `/llm` projection.
 
 Native requests run through the configured `llm.requestPolicy` timeout and
-bounded transient retry layer. Retries stop after any text or thinking output
-has been emitted, so runtime policy cannot duplicate a partially streamed
-assistant response.
+bounded transient retry layer on both the production `Models.streamSimple`
+path and `LlmAdapter.chat` (compaction). Retries stop after any text,
+thinking, or tool-call content has been emitted, so runtime policy cannot
+duplicate a partially streamed assistant response.
 
 Each live typed Session holds a binding-registry lease for its effective LLM
 profile. A Supervisor shares the registry across its per-Session profile
@@ -328,15 +339,11 @@ protocol-level ACP behaviors rather than Grok-specific runtime branches.
 
 Portable conversation history is owned above replaceable native Agent
 instances, so changing a native profile or model does not silently reset the
-conversation. Provider-native continuation data is stored in private
-`provider_continuation` blocks tagged by protocol, endpoint, model, and an
-opaque hash of wire origin plus credential/account identity. An adapter replays
-a block only for the exact issuer that created it; model, provider, URL, or
-account/key switches retain portable text/tool history and drop opaque signed
-or encrypted data. This includes exact Gemini signed Parts, Anthropic thinking
-blocks, OpenAI Responses output items, and OpenRouter `reasoning_details`.
+conversation. pi-ai adapters own provider-native continuation inside the stream
+turn; Sloppy no longer writes opaque `provider_continuation` blocks. Legacy
+blocks may still appear in restored sessions and are ignored by the pi runtime.
 ACP session agents keep their own protocol transcript and do not import or
-export those private native-history blocks.
+export private native-history blocks.
 
 Terminal model failures use structured error categories for authentication,
 invalid requests, rate limits, overload, network failures, and deadlines.

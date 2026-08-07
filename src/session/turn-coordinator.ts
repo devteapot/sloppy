@@ -2,6 +2,7 @@ import type { ResultMessage } from "@slop-ai/consumer/browser";
 
 import type { AgentRunResult, AgentToolEvent, ResolvedApprovalToolResult } from "../core/agent";
 import { LlmRequestError } from "../llm/types";
+import { AUTONOMY_DISABLED_MESSAGE } from "../plugins/first-party/autonomy/session";
 import type { PendingApprovalMirror } from "./mirror-sync";
 import type { ActivePluginTurn, PluginTurnRequest } from "./plugins/types";
 import type {
@@ -37,6 +38,10 @@ export class TurnCoordinator {
   private stopped = false;
 
   constructor(private readonly deps: TurnCoordinatorDeps) {}
+
+  private isAutonomyEnabled(): boolean {
+    return this.deps.plugins.list().some((plugin) => plugin.id === "autonomy");
+  }
 
   snapshot(): TurnCoordinatorSnapshot {
     return {
@@ -83,12 +88,24 @@ export class TurnCoordinator {
     return { queuedMessageId, status: "cancelled" };
   }
 
+  clearQueuedTurns(): { cancelled: string[]; status: string } {
+    this.assertRunning();
+    const cancelled = this.deps.store.clearQueuedMessages();
+    for (const queuedMessageId of cancelled) {
+      this.deps.audit({ kind: "turn_queue_cancelled", queuedMessageId });
+    }
+    return { cancelled, status: "ok" };
+  }
+
   drainQueue(): void {
     this.startNextQueuedTurn();
   }
 
   setApprovalMode(mode: ApprovalMode): void {
     this.assertRunning();
+    if (mode === "auto" && !this.isAutonomyEnabled()) {
+      throw new Error(AUTONOMY_DISABLED_MESSAGE);
+    }
     if (mode === "normal") {
       this.autoApprovalAttempts.clear();
       this.autoApprovalSourceAttempts.clear();
@@ -98,7 +115,11 @@ export class TurnCoordinator {
   }
 
   scheduleAutoApprovals(): void {
-    if (this.stopped || this.deps.store.getSnapshot().approvalPolicy.mode !== "auto") {
+    if (
+      this.stopped ||
+      !this.isAutonomyEnabled() ||
+      this.deps.store.getSnapshot().approvalPolicy.mode !== "auto"
+    ) {
       return;
     }
     this.autoApprovalDrain = this.autoApprovalDrain
@@ -579,7 +600,6 @@ export class TurnCoordinator {
       source: "plugin",
       pluginId: request.pluginId,
       pluginRunId: request.runId,
-      goalId: typeof request.metadata?.goalId === "string" ? request.metadata.goalId : undefined,
       continuation: request.continuation === true,
     });
     const position =

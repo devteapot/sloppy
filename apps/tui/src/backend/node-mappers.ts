@@ -57,6 +57,7 @@ export const EMPTY_SESSION_VIEW: SessionViewSnapshot = {
     canCancel: false,
   },
   goal: EMPTY_GOAL,
+  extensions: {},
   composer: {
     ready: false,
     acceptsAttachments: false,
@@ -131,22 +132,20 @@ export function mapClientSnapshot(
       waitingOn: state.turn.waitingOn ?? null,
       canCancel: input.controls.canCancelTurn,
     },
-    goal: state.goal
-      ? {
-          exists: true,
-          ...state.goal,
-          thinkingTokens: state.goal.thinkingTokens ?? 0,
-          evidence: state.goal.evidence ?? [],
-          canCreate: goalActions.get("create") === true,
-          canPause: goalActions.get("pause") === true,
-          canResume: goalActions.get("resume") === true,
-          canComplete: goalActions.get("complete") === true,
-          canClear: goalActions.get("clear") === true,
-        }
-      : {
-          ...EMPTY_GOAL,
-          canCreate: goalActions.get("create") === true,
+    goal: mapGoalState(state.extensions.goal, goalActions),
+    extensions: Object.fromEntries(
+      Object.entries(state.extensions).map(([namespace, record]) => [
+        namespace,
+        {
+          namespace: record.namespace,
+          instanceId: record.instanceId,
+          lifecycle: record.lifecycle,
+          revision: record.revision,
+          updatedAt: record.updatedAt,
+          state: { ...record.state },
         },
+      ]),
+    ),
     composer: {
       ready: input.controls.canSendMessage,
       acceptsAttachments: false,
@@ -234,6 +233,61 @@ export function mapClientSnapshot(
 
 function tuiClientSource(source: string): string {
   return source.startsWith("session.") ? source.slice("session.".length) : source;
+}
+
+function mapGoalState(
+  record:
+    | {
+        instanceId: string;
+        state: Record<string, unknown>;
+      }
+    | undefined,
+  goalActions: Map<string, boolean>,
+): GoalState {
+  const canCreate = goalActions.get("create") === true;
+  const canPause = goalActions.get("pause") === true;
+  const canResume = goalActions.get("resume") === true;
+  const canComplete = goalActions.get("complete") === true;
+  const canClear = goalActions.get("clear") === true;
+  const state = record?.state;
+  const status = typeof state?.status === "string" ? state.status : undefined;
+  const objective = typeof state?.objective === "string" ? state.objective : undefined;
+  if (!record || !state || !status || !objective) {
+    return {
+      ...EMPTY_GOAL,
+      canCreate,
+    };
+  }
+
+  return {
+    exists: true,
+    goalId: record.instanceId,
+    objective,
+    status,
+    createdAt: typeof state.createdAt === "string" ? state.createdAt : undefined,
+    updatedAt: typeof state.updatedAt === "string" ? state.updatedAt : undefined,
+    completedAt: typeof state.completedAt === "string" ? state.completedAt : undefined,
+    tokenBudget: typeof state.tokenBudget === "number" ? state.tokenBudget : undefined,
+    inputTokens: typeof state.inputTokens === "number" ? state.inputTokens : 0,
+    outputTokens: typeof state.outputTokens === "number" ? state.outputTokens : 0,
+    thinkingTokens: typeof state.thinkingTokens === "number" ? state.thinkingTokens : 0,
+    totalTokens: typeof state.totalTokens === "number" ? state.totalTokens : 0,
+    elapsedMs: typeof state.elapsedMs === "number" ? state.elapsedMs : 0,
+    continuationCount: typeof state.continuationCount === "number" ? state.continuationCount : 0,
+    lastTurnId: typeof state.lastTurnId === "string" ? state.lastTurnId : undefined,
+    message: typeof state.message === "string" ? state.message : undefined,
+    evidence: Array.isArray(state.evidence)
+      ? state.evidence.filter((item): item is string => typeof item === "string")
+      : [],
+    updateSource: typeof state.updateSource === "string" ? state.updateSource : undefined,
+    completionSource:
+      typeof state.completionSource === "string" ? state.completionSource : undefined,
+    canCreate,
+    canPause,
+    canResume,
+    canComplete,
+    canClear,
+  };
 }
 
 export function withConnectionState(

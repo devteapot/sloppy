@@ -3,9 +3,10 @@ import type { AgentCallbacks, RoleProfile } from "../core/agent";
 import type { InvokePolicy } from "../core/policy";
 import type { RoleRegistry } from "../core/role";
 import type { LlmProfileBindingRegistry, LlmProfileManager } from "../llm/profile-manager";
+import { createAuditEventBus } from "../plugins/first-party/audit/bus";
 import { createFirstPartyToolEventEnrichers } from "../plugins/first-party/session-facets";
 import type { ChildSessionFactory } from "../runtime/child-session";
-import { type AgentEventBus, createAgentEventBus } from "./event-bus";
+import type { AgentEventBus } from "./event-bus";
 import type { ExternalSessionAgentState } from "./llm-state";
 import { toExternalAgentLlmState } from "./llm-state";
 import {
@@ -169,10 +170,7 @@ export function createSessionEventBus(
   options: SessionRuntimeOptions,
   config: SloppyConfig,
 ): AgentEventBus | null {
-  const logPath = process.env.SLOPPY_EVENT_LOG;
-  if (!logPath) return null;
-  return createAgentEventBus({
-    logPath,
+  return createAuditEventBus(config, {
     actor: {
       id: options.actorId ?? options.sessionId ?? "agent",
       name: options.actorName ?? options.title,

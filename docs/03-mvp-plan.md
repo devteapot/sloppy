@@ -9,17 +9,16 @@ built-in orchestrator.
 Checked in now:
 
 - Bun/TypeScript runtime scaffold
-- native Anthropic, Gemini, OpenAI and xAI Responses, OpenAI-compatible Chat
-  Completions, and OpenAI Codex subscription adapters
+- pi-mono foundation for agent turns and LLM transport (`@earendil-works/pi-agent-core`
+  + `@earendil-works/pi-ai`) covering Anthropic, Gemini, OpenAI, xAI/Grok,
+  OpenRouter, Ollama/custom OpenAI-compatible routers, and Codex, with
+  Sloppy-owned SLOP state injection, affordance tools, and approvals on top
 - endpoint/protocol-based LLM config with built-in endpoint catalog,
   config-defined custom OpenAI-compatible endpoints, env/secure-store/no-auth
   auth modes, trusted-home endpoint routing, credential-safe endpoint URL
   validation, and `session-agent` profiles for adapter-backed main sessions
-- a typed internal protocol-driver registry, portable native conversation
-  history across profile changes, and wire-origin/account-scoped exact-issuer
-  private continuation replay
-  for Anthropic signatures, Gemini signed Parts, Responses encrypted reasoning
-  items, and OpenRouter reasoning details
+- portable native conversation history across profile changes, plus pi-owned
+  provider continuation for multi-step tool turns
 - executable model limits/capabilities/compatibility metadata plus bounded
   native request deadlines, retries, and structured model-error activity
 - supervisor-shared profile binding leases that follow each live Session's
@@ -38,15 +37,16 @@ Checked in now:
   idempotent, non-dangerous affordance calls, preserving original result order
 - explicit runtime ownership seams for model-turn orchestration, tool
   execution/scheduling, provider connection lifecycle, session assembly, and
-  child-session construction, with no runtime import cycles
+  child-session construction
 - typed runtime-service bindings for stable same-process dependencies, with
   SLOP providers reserved for agent context and dynamic provider integration
 - public SDK entrypoints for core embedding, SLOP consumption, sessions, and
   first-party plugin composition
 - default first-party plugins: `apps`, `terminal`, `filesystem`
-- optional first-party plugin providers: `persistent-goal`, `memory`, `skills`, `web`,
-  `browser`, `cron`, `messaging`, `delegation`, `spec`, `vision`, `mcp`, `workspaces`,
-  `a2a`, `meta-runtime`
+- optional first-party plugin providers: `persistent-goal`, `plan-mode`, `audit`, `memory`, `skills`, `web`,
+  `browser` (SIMULATED stubs), `cron`, `messaging`, `delegation`, `spec`,
+  `vision` (SIMULATED stubs), `mcp`, `workspaces`, `a2a`, `meta-runtime`
+- default-enabled first-party session plugin: `autonomy` (approval-mode product surface; ADR 0008)
 - typed Session and Supervisor APIs on one Unix socket each, with the standalone
   WS gateway (`sloppy gateway`) exposing only typed `/api/*` routes, plus a
   typed in-process Session binding used by the headless CLI
@@ -77,7 +77,8 @@ Checked in now:
   environment-gated method preferences, and validated ACP model selection
 - native `openai-codex` profiles for ChatGPT/Codex subscription models, backed
   by the Codex CLI auth store created by `codex login`; auth-file discovery and
-  OAuth refresh are isolated from the model protocol adapter
+  OAuth refresh are bridged into pi-mono via Sloppy credential sync rather than
+  a separate hand-written Codex protocol adapter
 - runtime smoke harness (`bun run runtime:smoke`) covering provider-level
   meta-runtime routing plus native and ACP delegated-child modes
 - opt-in live headless CLI e2e (`SLOPPY_RUN_LIVE_E2E=1 bun test

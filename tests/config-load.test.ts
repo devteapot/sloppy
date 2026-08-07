@@ -86,11 +86,15 @@ describe("loadConfig", () => {
   test("default runtime enables apps, terminal, and filesystem plugins", () => {
     const config = createDefaultConfig(originalCwd);
     expect(activeFirstPartyPlugins(config).map((plugin) => plugin.id)).toEqual([
+      "autonomy",
       "apps",
       "terminal",
       "filesystem",
     ]);
     expect(config.plugins["persistent-goal"].enabled).toBe(false);
+    expect(config.plugins["plan-mode"].enabled).toBe(false);
+    expect(config.plugins.audit.enabled).toBe(false);
+    expect(config.plugins.autonomy.enabled).toBe(true);
     expect(config.plugins.memory.enabled).toBe(false);
     expect(config.plugins.skills.enabled).toBe(false);
   });
@@ -408,9 +412,7 @@ describe("loadConfig", () => {
       model: "gpt-5.6-sol",
       reasoningEffort: "max",
     });
-    expect(config.llm.endpoints["openai-codex"]?.baseUrl).toBe(
-      "https://chatgpt.com/backend-api/codex",
-    );
+    expect(config.llm.endpoints["openai-codex"]?.baseUrl).toBe("https://chatgpt.com/backend-api");
     expect(config.llm.endpoints["openai-codex"]?.auth).toEqual({ type: "codex" });
   });
 

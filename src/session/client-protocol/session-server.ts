@@ -52,6 +52,8 @@ export function listenSessionClientProtocol(
           return runtime.cancelTurn();
         case "queue.cancel":
           return runtime.cancelQueuedMessage(requiredString(params, "queuedMessageId"));
+        case "queue.clear":
+          return runtime.clearQueuedMessages();
         case "approval.setMode":
           return runtime.setApprovalMode(approvalMode(params));
         case "approval.approve":

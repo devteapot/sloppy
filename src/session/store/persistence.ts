@@ -55,7 +55,6 @@ function isSnapshot(value: unknown): value is AgentSessionSnapshot {
     isRecord(value.session) &&
     isRecord(value.llm) &&
     isRecord(value.turn) &&
-    (value.goal === undefined || value.goal === null || isRecord(value.goal)) &&
     (value.extensions === undefined || isRecord(value.extensions)) &&
     Array.isArray(value.transcript) &&
     Array.isArray(value.activity) &&
@@ -229,15 +228,12 @@ export function recoverPersistedSessionSnapshot(
     recoveryMessage: RECOVERY_MESSAGE,
   };
 
-  // goal is a projection recomputed from extensions["goal"]; never persisted.
   if (!hadInFlightTurn) {
-    restored.goal = null;
     return applySnapshotRecoverers(restored, recoveryContext, hooks.recoverers);
   }
 
   restored.session.lastError = RECOVERY_MESSAGE;
   restored.session.recoveredAfterRestart = true;
-  restored.goal = null;
   restored.turn = {
     ...restored.turn,
     state: "error",
@@ -294,8 +290,6 @@ export function persistSessionSnapshot(
   serializable.session.clientCount = 0;
   serializable.session.connectedClients = [];
   serializable.session.persistencePath = path;
-  // goal is a projection recomputed from extensions["goal"]; never persisted.
-  serializable.goal = null;
   const envelope: PersistedSessionSnapshotEnvelope = {
     kind: SESSION_SNAPSHOT_KIND,
     schema_version: SESSION_SNAPSHOT_SCHEMA_VERSION,

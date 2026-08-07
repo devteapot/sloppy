@@ -12,7 +12,7 @@ import type {
   SessionRuntimePlugin,
 } from "../../../session/plugins";
 import { SKILLS_SERVICE } from "../service-keys";
-import { GOAL_EXTENSION_NAMESPACE, goalSnapshotProjection } from "./goal-schema";
+import { GOAL_EXTENSION_NAMESPACE, selectGoalSnapshot } from "./goal-schema";
 import {
   accountGoalTurnState,
   buildGoalContinuationPrompt,
@@ -26,6 +26,10 @@ import {
   recoverGoalSnapshot,
   updateGoalStatusState,
 } from "./state";
+
+function currentGoal(ctx: PluginRuntimeContext) {
+  return selectGoalSnapshot(ctx.snapshot());
+}
 
 function buildGoalDescriptor(
   ctx: PluginRuntimeContext,
@@ -46,7 +50,7 @@ function buildGoalDescriptor(
     clearGoal(ctx: PluginRuntimeContext): { status: string };
   },
 ): NodeDescriptor {
-  const goal = ctx.snapshot().goal;
+  const goal = currentGoal(ctx);
   const baseActions = {
     create_goal: action(
       {
@@ -177,8 +181,8 @@ function buildGoalUpdateTool(
   ctx: PluginRuntimeContext,
   activeTurn: ActivePluginTurn,
 ): LocalRuntimeTool[] {
-  const goal = ctx.snapshot().goal;
-  const goalExtension = ctx.snapshot().extensions.goal;
+  const goal = currentGoal(ctx);
+  const goalExtension = ctx.snapshot().extensions[GOAL_EXTENSION_NAMESPACE];
   if (!goal || goal.status === "complete" || goal.goalId !== activeTurn.runId) {
     return [];
   }
@@ -233,7 +237,7 @@ function reportGoalUpdate(
   content: unknown;
   isError?: boolean;
 } {
-  const goal = ctx.snapshot().goal;
+  const goal = currentGoal(ctx);
   if (!goal || goal.goalId !== expectedGoalId) {
     return {
       status: "error",
@@ -334,7 +338,7 @@ function reportGoalUpdate(
     };
   }
 
-  const updated = ctx.snapshot().goal;
+  const updated = currentGoal(ctx);
   return {
     status: "ok",
     summary: `Goal ${reportStatus}: ${message}`,
@@ -472,14 +476,14 @@ export function createPersistentGoalPlugin(): SessionRuntimePlugin {
   }
 
   function pauseGoal(ctx: PluginRuntimeContext, message?: string): { status: string } {
-    const goalId = ctx.snapshot().goal?.goalId;
+    const goalId = currentGoal(ctx)?.goalId;
     updateGoalStatusState(ctx, "paused", { message, source: "user" });
     ctx.audit({ kind: "goal_status", goalId, status: "paused", source: "user" });
     return { status: "paused" };
   }
 
   function resumeGoal(ctx: PluginRuntimeContext, message?: string): { status: string } {
-    const goalId = ctx.snapshot().goal?.goalId;
+    const goalId = currentGoal(ctx)?.goalId;
     updateGoalStatusState(ctx, "active", { message, source: "user" });
     ctx.audit({ kind: "goal_status", goalId, status: "active", source: "user" });
     ctx.drainQueue();
@@ -487,14 +491,14 @@ export function createPersistentGoalPlugin(): SessionRuntimePlugin {
   }
 
   function completeGoal(ctx: PluginRuntimeContext, message?: string): { status: string } {
-    const goalId = ctx.snapshot().goal?.goalId;
+    const goalId = currentGoal(ctx)?.goalId;
     updateGoalStatusState(ctx, "complete", { message, source: "user" });
     ctx.audit({ kind: "goal_status", goalId, status: "complete", source: "user" });
     return { status: "complete" };
   }
 
   function clearGoal(ctx: PluginRuntimeContext): { status: string } {
-    const goalId = ctx.snapshot().goal?.goalId;
+    const goalId = currentGoal(ctx)?.goalId;
     clearGoalState(ctx);
     ctx.audit({ kind: "goal_cleared", goalId });
     return { status: "cleared" };
@@ -505,7 +509,7 @@ export function createPersistentGoalPlugin(): SessionRuntimePlugin {
     pluginTurn: ActivePluginTurn,
     message: string,
   ): void {
-    const goal = ctx.snapshot().goal;
+    const goal = currentGoal(ctx);
     if (goal?.status === "active" && goal.goalId === pluginTurn.runId) {
       updateGoalStatusState(ctx, "paused", { message, source: "runtime" });
       ctx.audit({
@@ -530,10 +534,6 @@ export function createPersistentGoalPlugin(): SessionRuntimePlugin {
     version: "1.0.0",
     description: "Persistent long-running session objective controls.",
     recoverSnapshot: recoverGoalSnapshot,
-    snapshotProjections: [goalSnapshotProjection],
-    extensionEvents: {
-      [GOAL_EXTENSION_NAMESPACE]: ["goal"],
-    },
     sessionNodes: () => [
       {
         path: "/goal",
@@ -545,11 +545,11 @@ export function createPersistentGoalPlugin(): SessionRuntimePlugin {
         ? buildGoalUpdateTool(ctx, activeTurn)
         : [],
     acceptQueuedTurn: (message, ctx) => {
-      const goalId = message.pluginRunId ?? message.goalId;
+      const goalId = message.pluginRunId;
       if (!goalId) {
         return null;
       }
-      const goal = ctx.snapshot().goal;
+      const goal = currentGoal(ctx);
       if (!goal || goal.status !== "active" || goal.goalId !== goalId) {
         return null;
       }
@@ -560,7 +560,7 @@ export function createPersistentGoalPlugin(): SessionRuntimePlugin {
       });
     },
     nextTurn: (ctx) => {
-      const goal = ctx.snapshot().goal;
+      const goal = currentGoal(ctx);
       if (!goal || goal.status !== "active") {
         return null;
       }
@@ -585,7 +585,7 @@ export function createPersistentGoalPlugin(): SessionRuntimePlugin {
       });
     },
     onTurnComplete: (event: PluginTurnCompleteEvent, ctx) => {
-      const goal = ctx.snapshot().goal;
+      const goal = currentGoal(ctx);
       if (!goal || goal.goalId !== event.pluginTurn.runId) {
         return;
       }
@@ -609,7 +609,7 @@ export function createPersistentGoalPlugin(): SessionRuntimePlugin {
       );
     },
     sessionSummary: (ctx) => {
-      const goal = ctx.snapshot().goal;
+      const goal = currentGoal(ctx);
       return {
         props: {
           goalStatus: goal?.status ?? "none",
@@ -620,7 +620,7 @@ export function createPersistentGoalPlugin(): SessionRuntimePlugin {
       };
     },
     autoCloseBlockers: (ctx) => {
-      const goal = ctx.snapshot().goal;
+      const goal = currentGoal(ctx);
       return goal?.status === "active"
         ? [{ id: `goal:${goal.goalId}`, label: "Persistent goal active" }]
         : [];
@@ -628,12 +628,12 @@ export function createPersistentGoalPlugin(): SessionRuntimePlugin {
     clientCommands: (ctx) => [
       {
         id: "create",
-        available: (snapshot) => snapshot.goal === null,
+        available: (snapshot) => selectGoalSnapshot(snapshot) === null,
         execute: (_commandCtx, params) => goalControls.createGoal(ctx, params),
       },
       {
         id: "pause",
-        available: (snapshot) => snapshot.goal?.status === "active",
+        available: (snapshot) => selectGoalSnapshot(snapshot)?.status === "active",
         execute: (_commandCtx, params) =>
           goalControls.pauseGoal(
             ctx,
@@ -642,8 +642,10 @@ export function createPersistentGoalPlugin(): SessionRuntimePlugin {
       },
       {
         id: "resume",
-        available: (snapshot) =>
-          snapshot.goal?.status === "paused" || snapshot.goal?.status === "budget_limited",
+        available: (snapshot) => {
+          const status = selectGoalSnapshot(snapshot)?.status;
+          return status === "paused" || status === "budget_limited";
+        },
         execute: (_commandCtx, params) =>
           goalControls.resumeGoal(
             ctx,
@@ -652,7 +654,10 @@ export function createPersistentGoalPlugin(): SessionRuntimePlugin {
       },
       {
         id: "complete",
-        available: (snapshot) => snapshot.goal !== null && snapshot.goal.status !== "complete",
+        available: (snapshot) => {
+          const goal = selectGoalSnapshot(snapshot);
+          return goal !== null && goal.status !== "complete";
+        },
         execute: (_commandCtx, params) =>
           goalControls.completeGoal(
             ctx,
@@ -661,7 +666,7 @@ export function createPersistentGoalPlugin(): SessionRuntimePlugin {
       },
       {
         id: "clear",
-        available: (snapshot) => snapshot.goal !== null,
+        available: (snapshot) => selectGoalSnapshot(snapshot) !== null,
         execute: () => goalControls.clearGoal(ctx),
       },
     ],
@@ -715,13 +720,13 @@ export function createPersistentGoalPlugin(): SessionRuntimePlugin {
       indicators: [
         {
           id: "goal-status",
-          source: "session.goal",
+          source: "session.extensions.goal.state",
           template: "goal {status} · {totalTokens} tokens",
           fields: {
             status: { format: "text" },
             totalTokens: { format: "number" },
           },
-          visibleWhen: { field: "goalId" },
+          visibleWhen: { field: "status" },
           severity: {
             field: "status",
             map: {
@@ -735,7 +740,7 @@ export function createPersistentGoalPlugin(): SessionRuntimePlugin {
       notifications: [
         {
           id: "goal-complete",
-          source: "session.goal",
+          source: "session.extensions.goal.state",
           field: "status",
           to: "complete",
           message: "Goal complete: {objective}",

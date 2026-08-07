@@ -1,4 +1,5 @@
 import type { SloppyConfig } from "../../config/schema";
+import { isAuditPluginEnabled } from "./audit/enable";
 
 export type FirstPartyPluginMetadata = {
   id: keyof SloppyConfig["plugins"] & string;
@@ -16,6 +17,27 @@ export const FIRST_PARTY_PLUGIN_MANIFEST = [
     defaultEnabled: false,
     description: "Persistent long-running session objective controls.",
     extensionNamespaces: ["goal"],
+  },
+  {
+    id: "plan-mode",
+    version: "1.0.0",
+    defaultEnabled: false,
+    description:
+      "Opt-in planning-first session mode (soft guidance over /plan; not a mutation hard-block).",
+    extensionNamespaces: ["plan"],
+  },
+  {
+    id: "audit",
+    version: "1.0.0",
+    defaultEnabled: false,
+    description: "Opt-in JSONL audit event log (plugins.audit or SLOPPY_EVENT_LOG / --event-log).",
+  },
+  {
+    id: "autonomy",
+    version: "1.0.0",
+    defaultEnabled: true,
+    description:
+      "Session approval-mode product surface (normal/auto). Enabled by default per ADR 0008.",
   },
   {
     id: "apps",
@@ -70,7 +92,7 @@ export const FIRST_PARTY_PLUGIN_MANIFEST = [
     id: "browser",
     version: "1.0.0",
     defaultEnabled: false,
-    description: "Browser automation provider.",
+    description: "SIMULATED: fake browser navigate/screenshot state for demos (no real browser).",
     providerIds: ["browser"],
   },
   {
@@ -105,7 +127,8 @@ export const FIRST_PARTY_PLUGIN_MANIFEST = [
     id: "vision",
     version: "1.0.0",
     defaultEnabled: false,
-    description: "Image generation and analysis provider.",
+    description:
+      "SIMULATED: fake camera capture/analyze state for demos (no real camera/vision model).",
     providerIds: ["vision"],
   },
   {
@@ -149,6 +172,9 @@ export function isFirstPartyPluginEnabled(
   config: SloppyConfig,
   plugin: FirstPartyPluginMetadata,
 ): boolean {
+  if (plugin.id === "audit") {
+    return isAuditPluginEnabled(config);
+  }
   return config.plugins[plugin.id]?.enabled ?? plugin.defaultEnabled;
 }
 

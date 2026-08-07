@@ -339,6 +339,15 @@ export type InspectQueryOptions = {
   maxNodes?: number;
 };
 
+export type ExtensionView = {
+  namespace: string;
+  instanceId: string;
+  lifecycle: string;
+  revision: number;
+  updatedAt: string;
+  state: Record<string, unknown>;
+};
+
 export type SessionViewSnapshot = {
   connection: {
     status: ConnectionStatus;
@@ -353,6 +362,7 @@ export type SessionViewSnapshot = {
   usage: UsageState;
   turn: TurnState;
   goal: GoalState;
+  extensions: Record<string, ExtensionView>;
   composer: ComposerState;
   approvalMode: ApprovalMode;
   transcript: TranscriptMessage[];
@@ -377,11 +387,6 @@ export type SaveProfileInput = {
   adapterId?: string;
   apiKey?: string;
   makeDefault?: boolean;
-};
-
-export type CreateGoalInput = {
-  objective: string;
-  tokenBudget?: number;
 };
 
 export type SessionClientEvent =

@@ -7,8 +7,6 @@ import { formatCompact } from "./format";
 import { singleLineText } from "./render-safety";
 import { dim } from "./theme";
 
-export type InteractionMode = "default" | "plan";
-
 export class StatusLine implements Component {
   private leftText = "";
   private rightText = "";
@@ -17,7 +15,7 @@ export class StatusLine implements Component {
   private cachedWidth?: number;
   private cachedLines?: string[];
 
-  update(snapshot: SessionViewSnapshot, _mode: InteractionMode): void {
+  update(snapshot: SessionViewSnapshot): void {
     const workspace = snapshot.session.workspaceRoot
       ? formatHomePath(singleLineText(snapshot.session.workspaceRoot))
       : "workspace";
@@ -82,7 +80,8 @@ export function turnStatusLabel(snapshot: SessionViewSnapshot): string {
     return "Awaiting approval";
   }
   if (state === "error") {
-    return "Error";
+    const detail = snapshot.turn.lastError ?? snapshot.session.lastError;
+    return detail ? `Error: ${singleLineText(detail)}` : "Error";
   }
   if (state === "running") {
     if (snapshot.turn.phase === "model") {

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Terminal, TUI, visibleWidth } from "@earendil-works/pi-tui";
+import { type Terminal, type TUI, TuiMainScreen, visibleWidth } from "@earendil-works/pi-tui";
 
 import { ComposerAutocompleteProvider } from "../apps/tui/src/ui/composer-autocomplete";
 import { CustomEditor } from "../apps/tui/src/ui/custom-editor";
@@ -40,7 +40,7 @@ class TestTerminal implements Terminal {
 }
 
 function createEditorWithTui(): { tui: TUI; editor: CustomEditor } {
-  const tui = new TUI(new TestTerminal());
+  const tui = new TuiMainScreen(new TestTerminal());
   const editor = new CustomEditor(tui);
   tui.setFocus(editor);
   return { tui, editor };
@@ -110,13 +110,14 @@ function plain(value: string): string {
 }
 
 describe("CustomEditor", () => {
-  test("renders a rounded composer with mode label and prompt gutter", () => {
+  test("renders a rounded composer without a mode chip", () => {
     const editor = createEditor();
     const lines = editor.render(56);
 
     expect(lines).toHaveLength(3);
-    expect(plain(lines[0] ?? "")).toContain(" default ");
-    expect(plain(lines[0] ?? "")).toMatch(/^╭─+ default ╮$/);
+    expect(plain(lines[0] ?? "")).toMatch(/^╭─+╮$/);
+    expect(plain(lines[0] ?? "")).not.toContain("default");
+    expect(plain(lines[0] ?? "")).not.toContain("plan");
     expect(plain(lines[1] ?? "")).toContain("?> ");
     expect(plain(lines[1] ?? "")).toContain("Type a prompt, / for commands, or $ for shell");
     expect(plain(lines[2] ?? "")).toMatch(/^╰─+╯$/);
@@ -143,24 +144,10 @@ describe("CustomEditor", () => {
     expect(typedLine.indexOf("text")).toBe(placeholderLine.indexOf("Type a prompt"));
   });
 
-  test("updates the composer mode label", () => {
-    const editor = createEditor();
-    editor.setModeLabel("plan");
-
-    expect(plain(editor.render(40)[0] ?? "")).toContain(" plan ");
-  });
-
-  test("colors the composer frame by mode", () => {
+  test("keeps a dim composer frame independent of approval mode", () => {
     const editor = createEditor();
     expect(editor.render(40)[0]).toContain("\x1b[2m");
 
-    editor.setModeLabel("plan");
-    const planLines = editor.render(40);
-    expect(planLines[0]).toContain("\x1b[38;5;43m");
-    expect(planLines[1]).toContain("\x1b[38;5;43m│");
-    expect(planLines[2]).toContain("\x1b[38;5;43m");
-
-    editor.setModeLabel("default");
     editor.setApprovalMode("auto");
     const autoApprovalLines = editor.render(40);
     expect(autoApprovalLines[0]).toContain("\x1b[2m");

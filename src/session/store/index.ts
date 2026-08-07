@@ -69,9 +69,9 @@ export class SessionStore {
     snapshotMigrators?: readonly SessionSnapshotMigrator[];
     snapshotRecoverers?: readonly SessionSnapshotRecoverer[];
     /**
-     * Plugin-registered projectors that derive projected snapshot fields
-     * (e.g. `goal`) on every snapshot read. Callers constructing a store
-     * outside SessionRuntime must register projections themselves.
+     * Plugin-registered projectors that derive projected snapshot fields on
+     * every snapshot read. Callers constructing a store outside SessionRuntime
+     * must register projections themselves.
      */
     snapshotProjections?: readonly SessionSnapshotProjector[];
     extensionEventTypes?: Record<string, readonly SessionStoreEventType[]>;
@@ -166,10 +166,6 @@ export class SessionStore {
 
   onTurnChange(fn: SessionStoreGranularListener): () => void {
     return this.registry.subscribeGranular("turn", fn);
-  }
-
-  onGoalChange(fn: SessionStoreGranularListener): () => void {
-    return this.registry.subscribeGranular("goal", fn);
   }
 
   onQueueChange(fn: SessionStoreGranularListener): () => void {
@@ -305,7 +301,6 @@ export class SessionStore {
       source?: "user" | "plugin";
       pluginId?: string;
       pluginRunId?: string;
-      goalId?: string;
       continuation?: boolean;
     },
   ): QueuedSessionMessage {
@@ -326,6 +321,14 @@ export class SessionStore {
     const message = queue.removeQueuedMessage(this.state, queuedMessageId);
     this.emit();
     return message;
+  }
+
+  clearQueuedMessages(): string[] {
+    const ids = queue.clearQueuedMessages(this.state);
+    if (ids.length > 0) {
+      this.emit();
+    }
+    return ids;
   }
 
   appendAssistantText(turnId: string, chunk: string): void {
@@ -528,10 +531,6 @@ export class SessionStore {
         break;
       case "session":
         this.state.sessionChanged = true;
-        break;
-      case "goal":
-        this.state.snapshot.goal = null;
-        this.state.goalChanged = true;
         break;
       case "extensions":
         this.state.extensionsChanged = true;

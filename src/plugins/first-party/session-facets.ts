@@ -1,6 +1,8 @@
 import type { SloppyConfig } from "../../config/schema";
 import type { ToolEventEnricher } from "../../session/event-bus";
 import type { SessionRuntimePlugin } from "../../session/plugins";
+import { createAuditPlugin } from "./audit/session";
+import { createAutonomyPlugin } from "./autonomy/session";
 import { createDelegationWaitTool } from "./delegation/runtime/wait-tool";
 import { filesystemToolEventEnricher } from "./filesystem/audit";
 import {
@@ -9,6 +11,7 @@ import {
   isFirstPartyPluginEnabled,
 } from "./manifest";
 import { createPersistentGoalPlugin } from "./persistent-goal/session";
+import { createPlanModePlugin } from "./plan-mode/session";
 
 export function metadataSessionPlugin(plugin: FirstPartyPluginMetadata): SessionRuntimePlugin {
   if (plugin.extensionNamespaces?.length) {
@@ -30,6 +33,15 @@ export function createFirstPartySessionPlugins(config: SloppyConfig): SessionRun
   return activeFirstPartyPluginMetadata(config).map((plugin) => {
     if (plugin.id === "persistent-goal") {
       return createPersistentGoalPlugin();
+    }
+    if (plugin.id === "plan-mode") {
+      return createPlanModePlugin();
+    }
+    if (plugin.id === "audit") {
+      return createAuditPlugin();
+    }
+    if (plugin.id === "autonomy") {
+      return createAutonomyPlugin();
     }
     if (plugin.id === "delegation") {
       return {

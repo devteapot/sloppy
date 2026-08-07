@@ -62,6 +62,10 @@ function createContext(store = createStore()): PluginRuntimeContext {
       position: 1,
     }),
     drainQueue: () => undefined,
+    setApprovalMode: (mode) => {
+      store.setApprovalMode(mode);
+      return { mode };
+    },
     audit: () => undefined,
   };
 }
@@ -105,7 +109,6 @@ describe("SessionPluginManager", () => {
         text: "continue",
         createdAt: "2026-05-01T00:00:00.000Z",
         author: "goal",
-        goalId,
         continuation: true,
       }),
     ).toBeNull();

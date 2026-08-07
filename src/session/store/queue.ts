@@ -10,7 +10,6 @@ export function enqueueMessage(
     source?: "user" | "plugin";
     pluginId?: string;
     pluginRunId?: string;
-    goalId?: string;
     continuation?: boolean;
   },
 ): QueuedSessionMessage {
@@ -24,7 +23,6 @@ export function enqueueMessage(
     ...(options?.source && { source: options.source }),
     ...(options?.pluginId && { pluginId: options.pluginId }),
     ...(options?.pluginRunId && { pluginRunId: options.pluginRunId }),
-    ...(options?.goalId && { goalId: options.goalId }),
     ...(options?.continuation !== undefined && { continuation: options.continuation }),
   };
   state.snapshot.queue.push(message);
@@ -63,4 +61,16 @@ export function removeQueuedMessage(
   state.queueChanged = true;
   state.sessionChanged = true;
   return { ...message };
+}
+
+export function clearQueuedMessages(state: SessionStoreState): string[] {
+  const ids = state.snapshot.queue.map((message) => message.id);
+  if (ids.length === 0) {
+    return [];
+  }
+  state.snapshot.queue = [];
+  state.snapshot.session.lastActivityAt = now();
+  state.queueChanged = true;
+  state.sessionChanged = true;
+  return ids;
 }

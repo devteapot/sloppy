@@ -3,6 +3,7 @@ import type {
   RuntimeDoctorCheckFactory,
   RuntimeDoctorSubprocessProbeFactory,
 } from "../../runtime/doctor-types";
+import { checkAuditLogPath } from "./audit/doctor";
 import { checkAcpAdapter, checkAcpBoundary, collectAcpSubprocessProbes } from "./delegation/doctor";
 import { checkWorkspacePaths } from "./filesystem/doctor";
 import { checkMcpEnvironmentExposure, collectMcpSubprocessProbes } from "./mcp/doctor";
@@ -10,6 +11,7 @@ import { checkMetaRuntimePersistence } from "./meta-runtime/doctor";
 
 export function createFirstPartyDoctorChecks(_config: SloppyConfig): RuntimeDoctorCheckFactory[] {
   return [
+    checkAuditLogPath,
     checkWorkspacePaths,
     checkMetaRuntimePersistence,
     checkAcpAdapter,

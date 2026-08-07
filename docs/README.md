@@ -5,7 +5,7 @@ This directory is split by whether a document is current operating guidance, fut
 ## Current Sources
 
 - `../CONTEXT.md` — canonical glossary for the core-runtime domain language.
-- `adr/` — architecture decision records (start at `0001`).
+- `adr/` — architecture decision records (start at `0001`; see `0009` for the pi-mono runtime foundation).
 - `02-architecture.md` — current SLOP-first runtime architecture.
 - `03-mvp-plan.md` — implementation plan and near-term roadmap.
 - `04-slop-protocol-reference.md` — local protocol vocabulary and message semantics.
@@ -29,7 +29,7 @@ These documents describe intended directions that should not be treated as imple
 ## Research
 
 - `research/prior-art.md` — OpenClaw, Hermes Agent, and adjacent runtime/auth notes.
-- `research/agent-harnesses-and-tui-audit.md` — May 2026 comparison of Hermes Agent, OpenClaw, pi-mono, Claude Code, Factory Droid, OpenCode, and Sloppy, with a detailed current TUI audit.
+- `research/agent-harnesses-and-tui-audit.md` — May 2026 comparison of Hermes Agent, OpenClaw, pi-mono, Claude Code, Factory Droid, OpenCode, and Sloppy, with a detailed TUI audit (historical snapshot; current runtime is pi-mono-based — see ADR 0009 and `docs/03-mvp-plan.md`).
 
 ## Archive
 

@@ -3,12 +3,7 @@ import { action, createSlopServer } from "@slop-ai/server";
 
 import { ConsumerHub } from "../src/core/consumer";
 import { ConversationHistory } from "../src/core/history";
-import {
-  type AgentToolEvent,
-  buildToolFreeRequestHistory,
-  runLoop,
-  truncateToolResult,
-} from "../src/core/loop";
+import { type AgentToolEvent, runLoop, truncateToolResult } from "../src/core/loop";
 import { createLlmAdapter } from "../src/llm/factory";
 import type {
   LlmAdapter,
@@ -22,108 +17,6 @@ import { createTestConfig } from "./helpers/config";
 
 const TEST_CONFIG = createTestConfig({
   agent: { maxIterations: 3 },
-});
-
-describe("buildToolFreeRequestHistory", () => {
-  test("converts replayed tool blocks into portable text summaries", () => {
-    expect(
-      buildToolFreeRequestHistory([
-        {
-          role: "assistant",
-          content: [
-            {
-              type: "tool_use",
-              id: "call-1",
-              name: "filesystem__read",
-              input: { path: "README.md" },
-            },
-          ],
-        },
-        {
-          role: "user",
-          content: [
-            {
-              type: "tool_result",
-              toolUseId: "call-1",
-              content: "read ok",
-            },
-          ],
-        },
-      ]),
-    ).toEqual([
-      {
-        role: "assistant",
-        content: [
-          {
-            type: "text",
-            text: '[Previous tool call \'filesystem__read\': {"path":"README.md"}]',
-          },
-        ],
-      },
-      {
-        role: "user",
-        content: [
-          {
-            type: "text",
-            text: "[Previous tool result for 'call-1': read ok]",
-          },
-        ],
-      },
-    ]);
-  });
-
-  test("preserves opaque reasoning continuation while removing portable tool blocks", () => {
-    expect(
-      buildToolFreeRequestHistory([
-        {
-          role: "assistant",
-          content: [
-            {
-              type: "provider_continuation",
-              purpose: "reasoning",
-              issuer: {
-                protocol: "openai-responses",
-                provider: "openai",
-                model: "test-model",
-                scope: "test-scope",
-              },
-              data: { kind: "response_output_item", item: { type: "reasoning" } },
-            },
-            {
-              type: "provider_continuation",
-              purpose: "tool_call",
-              issuer: {
-                protocol: "openai-responses",
-                provider: "openai",
-                model: "test-model",
-                scope: "test-scope",
-              },
-              data: { kind: "response_output_item", item: { type: "function_call" } },
-            },
-            { type: "text", text: "Portable answer" },
-          ],
-        },
-      ]),
-    ).toEqual([
-      {
-        role: "assistant",
-        content: [
-          {
-            type: "provider_continuation",
-            purpose: "reasoning",
-            issuer: {
-              protocol: "openai-responses",
-              provider: "openai",
-              model: "test-model",
-              scope: "test-scope",
-            },
-            data: { kind: "response_output_item", item: { type: "reasoning" } },
-          },
-          { type: "text", text: "Portable answer" },
-        ],
-      },
-    ]);
-  });
 });
 
 class InvalidToolArgumentsLlm implements LlmAdapter {

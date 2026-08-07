@@ -1365,7 +1365,7 @@ describe("LlmProfileManager", () => {
       expect(state.selectedEndpointId).toBe("openai-codex");
       expect(state.selectedModel).toBe("gpt-5.6-sol");
       expect(state.profiles[0]?.reasoningEffort).toBe("max");
-      expect(state.profiles[0]?.contextWindowTokens).toBe(258_400);
+      expect(state.profiles[0]?.contextWindowTokens).toBe(272_000);
       expect(state.profiles[0]?.maxOutputTokens).toBeUndefined();
       expect(state.profiles[0]?.keySource).toBe("external_auth");
       expect(state.profiles[0]?.canDeleteApiKey).toBe(false);

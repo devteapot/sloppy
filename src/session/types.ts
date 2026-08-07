@@ -70,32 +70,7 @@ export type QueuedSessionMessage = {
   source?: "user" | "plugin";
   pluginId?: string;
   pluginRunId?: string;
-  goalId?: string;
   continuation?: boolean;
-};
-
-export type SessionGoalStatus = "active" | "paused" | "budget_limited" | "complete";
-export type SessionGoalUpdateSource = "user" | "model" | "runtime";
-
-export type SessionGoalSnapshot = {
-  goalId: string;
-  objective: string;
-  status: SessionGoalStatus;
-  createdAt: string;
-  updatedAt: string;
-  completedAt?: string;
-  tokenBudget?: number;
-  inputTokens: number;
-  outputTokens: number;
-  thinkingTokens?: number;
-  totalTokens: number;
-  elapsedMs: number;
-  continuationCount: number;
-  lastTurnId?: string;
-  message?: string;
-  evidence?: string[];
-  updateSource?: SessionGoalUpdateSource;
-  completionSource?: SessionGoalUpdateSource;
 };
 
 export type JsonPrimitive = string | number | boolean | null;
@@ -365,7 +340,6 @@ export type AgentSessionSnapshot = {
   llm: LlmStateSnapshot;
   usage: SessionUsageSnapshot;
   turn: TurnStateSnapshot;
-  goal: SessionGoalSnapshot | null;
   approvalPolicy: ApprovalPolicySnapshot;
   extensions: Record<string, SessionExtensionRecord>;
   queue: QueuedSessionMessage[];
@@ -377,9 +351,9 @@ export type AgentSessionSnapshot = {
 };
 
 /**
- * Derives plugin-owned projected snapshot fields (e.g. `goal`) from durable
- * snapshot state. Projectors run on every snapshot clone; returned fields are
- * merged over the cloned snapshot. Projected fields are never persisted.
+ * Derives plugin-owned projected snapshot fields from durable snapshot state.
+ * Projectors run on every snapshot clone; returned fields are merged over the
+ * cloned snapshot. Projected fields are never persisted.
  */
 export type SessionSnapshotProjector = (
   snapshot: AgentSessionSnapshot,
@@ -395,7 +369,6 @@ export type SessionStoreEventType =
   | "llm"
   | "usage"
   | "session"
-  | "goal"
   | "extensions"
   | "queue";
 

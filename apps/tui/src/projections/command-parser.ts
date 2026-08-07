@@ -35,6 +35,32 @@ export function parsePluginSlashCommand(
         continue;
       }
 
+      // Lifecycle verbs advertised in create-style signatures (e.g. goal slash)
+      // must route to sibling plugin commands, not become the objective text.
+      const lifecycleVerb = parseLifecycleVerb(args[0]);
+      if (lifecycleVerb && action.argument) {
+        const sibling = (plugin.ui.actions ?? []).find(
+          (candidate) => candidate.command === lifecycleVerb,
+        );
+        if (sibling) {
+          if (!sibling.available) {
+            return {
+              type: "rejected",
+              reason: `/${plugin.id}:${slash.name} ${lifecycleVerb} is not available right now.`,
+            };
+          }
+          const message = args.slice(1).join(" ").trim();
+          return {
+            type: "plugin_action",
+            pluginId: plugin.id,
+            actionId: sibling.id,
+            label: sibling.label,
+            command: sibling.command,
+            params: message ? { message } : undefined,
+          };
+        }
+      }
+
       if (!action.available) {
         return {
           type: "rejected",
@@ -68,6 +94,26 @@ export function parsePluginSlashCommand(
   }
 
   return null;
+}
+
+function parseLifecycleVerb(raw: string | undefined): string | undefined {
+  if (!raw) {
+    return undefined;
+  }
+  const normalized = raw.toLowerCase();
+  if (normalized === "done") {
+    return "complete";
+  }
+  if (
+    normalized === "pause" ||
+    normalized === "resume" ||
+    normalized === "complete" ||
+    normalized === "clear" ||
+    normalized === "exit"
+  ) {
+    return normalized;
+  }
+  return undefined;
 }
 
 export function parseLocalCommand(input: string): LocalCommand | null {

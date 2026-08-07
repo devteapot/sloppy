@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type Terminal, TUI } from "@earendil-works/pi-tui";
+import { type Terminal, TuiMainScreen } from "@earendil-works/pi-tui";
 
 import { EMPTY_SESSION_VIEW } from "../apps/tui/src/backend/node-mappers";
 import type { SupervisorSnapshot } from "../apps/tui/src/backend/supervisor-client";
@@ -17,6 +17,7 @@ import {
   readPluginNotificationValue,
 } from "../apps/tui/src/projections/plugin-notifications";
 import { detectInlineSecret } from "../apps/tui/src/projections/secret-detection";
+import { buildSetupPaletteCommands } from "../apps/tui/src/projections/setup-palette";
 import { buildSlashEntries, matchSlashEntries } from "../apps/tui/src/projections/slash-catalog";
 import { CustomEditor } from "../apps/tui/src/ui/custom-editor";
 import { singleLineText } from "../apps/tui/src/ui/render-safety";
@@ -137,7 +138,8 @@ describe("TUI client contribution mapping", () => {
     expect(matchSlashEntries("/persistent-goal:go", 8, next.plugins)[0]?.entry.name).toBe(
       "persistent-goal:goal",
     );
-    expect(matchSlashEntries("/qc")[0]?.entry.name).toBe("queue-cancel");
+    expect(matchSlashEntries("/queue-ca")[0]?.entry.name).toBe("queue-cancel");
+    expect(matchSlashEntries("/queue-cl")[0]?.entry.name).toBe("queue-clear");
   });
 
   test("builds highlighted slash autocomplete suggestions from built-ins and plugins", async () => {
@@ -182,7 +184,7 @@ describe("TUI client contribution mapping", () => {
     );
     expect(applied.lines[0]).toBe("/verbosity ");
 
-    const plugin = await provider.getSuggestions(["/cu"], 0, 3, {
+    const plugin = await provider.getSuggestions(["/custom-plugin:cu"], 0, 16, {
       signal: new AbortController().signal,
     });
     expect(plugin?.items[0]?.value).toBe("custom-plugin:custom");
@@ -200,7 +202,7 @@ describe("TUI client contribution mapping", () => {
       ]),
     );
     expect(
-      await unavailableProvider.getSuggestions(["/cu"], 0, 3, {
+      await unavailableProvider.getSuggestions(["/custom-plugin:cu"], 0, 16, {
         signal: new AbortController().signal,
       }),
     ).toBeNull();
@@ -348,7 +350,7 @@ describe("TUI client contribution mapping", () => {
   });
 
   test("renders and clears composer sigil drafts", () => {
-    const tui = new TUI(new FakeTerminal());
+    const tui = new TuiMainScreen(new FakeTerminal());
     const editor = new CustomEditor(tui);
 
     editor.setText("/help");
@@ -550,7 +552,7 @@ describe("TUI client contribution mapping", () => {
       buildCommandPaletteCommands(withGoal).some((item) => item.id.includes("goal:pause")),
     ).toBe(true);
     const statusLine = new StatusLine();
-    statusLine.update(withGoal, "default");
+    statusLine.update(withGoal);
     const statusText = statusLine.render(120).join("\n");
     expect(statusText).toContain("goal active 1,200");
     expect(statusText).not.toContain("thinking");
@@ -704,5 +706,182 @@ describe("TUI client contribution mapping", () => {
         message: "Goal complete: Ship the typed client",
       },
     ]);
+  });
+
+  test("parses profile management slash commands used by /setup", () => {
+    expect(parseLocalCommand("/default codex-native")).toEqual({
+      type: "profile_set_default",
+      profileId: "codex-native",
+    });
+    expect(parseLocalCommand("/delete-profile stale")).toEqual({
+      type: "profile_delete",
+      profileId: "stale",
+    });
+    expect(parseLocalCommand("/delete-key anthropic")).toEqual({
+      type: "profile_delete_key",
+      profileId: "anthropic",
+    });
+    expect(parseLocalCommand("/default")?.type).toBe("rejected");
+    expect(buildSlashEntries().find((entry) => entry.name === "default")).toBeTruthy();
+    expect(buildSlashEntries().find((entry) => entry.name === "delete-profile")).toBeTruthy();
+    expect(buildSlashEntries().find((entry) => entry.name === "delete-key")).toBeTruthy();
+  });
+
+  test("separates composer /clear from real queue discard", () => {
+    expect(parseLocalCommand("/clear")).toEqual({ type: "clear" });
+    expect(parseLocalCommand("/new")).toEqual({ type: "clear" });
+    expect(parseLocalCommand("/queue-clear")).toEqual({ type: "queue_clear" });
+    expect(parseLocalCommand("/discard-queue")).toEqual({ type: "queue_clear" });
+    expect(buildSlashEntries().find((entry) => entry.name === "clear")?.description).toContain(
+      "composer",
+    );
+    expect(
+      buildSlashEntries().find((entry) => entry.name === "queue-clear")?.description,
+    ).toContain("queued");
+  });
+
+  test("wires persistent-goal lifecycle verbs on plugin slash forms", () => {
+    expect(parseLocalCommand("/goal")?.type).toBe("unknown");
+    expect(parseLocalCommand("/goal pause waiting")?.type).toBe("unknown");
+
+    const snapshot = {
+      ...EMPTY_SESSION_VIEW,
+      plugins: [
+        {
+          id: "persistent-goal",
+          version: "1.0.0",
+          status: "active" as const,
+          description: "Persistent long-running session objective controls.",
+          ui: {
+            actions: [
+              {
+                id: "goal:create",
+                label: "Create goal",
+                description: "Create a persistent session goal",
+                command: "create",
+                available: true,
+                argument: { name: "objective", required: true, param: "objective" },
+                presentation: {
+                  tui: {
+                    slash: {
+                      name: "goal",
+                      signature: "<objective>|pause|resume|complete|clear",
+                    },
+                  },
+                },
+              },
+              {
+                id: "goal:pause",
+                label: "Pause goal",
+                description: "Pause automatic goal continuation",
+                command: "pause",
+                available: true,
+              },
+              {
+                id: "goal:complete",
+                label: "Complete goal",
+                description: "Mark the active goal complete",
+                command: "complete",
+                available: true,
+              },
+              {
+                id: "goal:clear",
+                label: "Clear goal",
+                description: "Clear the active goal state",
+                command: "clear",
+                available: true,
+              },
+            ],
+            notifications: [],
+            indicators: [],
+          },
+        },
+      ],
+    };
+
+    expect(parsePluginSlashCommand("/persistent-goal:goal pause waiting", snapshot)).toEqual({
+      type: "plugin_action",
+      pluginId: "persistent-goal",
+      actionId: "goal:pause",
+      label: "Pause goal",
+      command: "pause",
+      params: { message: "waiting" },
+    });
+    expect(parsePluginSlashCommand("/persistent-goal:goal done", snapshot)).toEqual({
+      type: "plugin_action",
+      pluginId: "persistent-goal",
+      actionId: "goal:complete",
+      label: "Complete goal",
+      command: "complete",
+      params: undefined,
+    });
+  });
+
+  test("parses runtime inspect as a real proposals query", () => {
+    expect(parseLocalCommand("/runtime inspect")).toEqual({
+      type: "runtime",
+      action: "inspect",
+    });
+    expect(parseLocalCommand("/runtime inspect prop-1")).toEqual({
+      type: "runtime",
+      action: "inspect",
+      proposalId: "prop-1",
+    });
+  });
+
+  test("setup palette exposes use/delete actions from the LLM snapshot", () => {
+    const snapshot = {
+      ...EMPTY_SESSION_VIEW,
+      llm: {
+        ...EMPTY_SESSION_VIEW.llm,
+        status: "ready" as const,
+        message: "Ready.",
+        profiles: [
+          {
+            id: "codex-native",
+            kind: "native",
+            endpointId: "openai-codex",
+            model: "gpt-5.6-luna",
+            origin: "managed",
+            isDefault: true,
+            hasKey: true,
+            keySource: "external_auth",
+            ready: true,
+            managed: true,
+            canDeleteProfile: true,
+            canDeleteApiKey: false,
+          },
+          {
+            id: "anthropic",
+            kind: "native",
+            endpointId: "anthropic",
+            model: "claude-sonnet-4-6",
+            origin: "managed",
+            isDefault: false,
+            hasKey: true,
+            keySource: "secure_store",
+            ready: true,
+            managed: true,
+            canDeleteProfile: true,
+            canDeleteApiKey: true,
+          },
+        ],
+      },
+    };
+
+    const commands = buildSetupPaletteCommands(snapshot);
+    expect(commands.map((item) => item.id)).toContain("setup:anthropic:default");
+    expect(commands.map((item) => item.id)).toContain("setup:codex-native:active");
+    expect(commands.map((item) => item.id)).toContain("setup:anthropic:delete-key");
+    expect(commands.find((item) => item.id === "setup:anthropic:default")?.command).toEqual({
+      type: "profile_set_default",
+      profileId: "anthropic",
+    });
+
+    const overlay = routeOverlayText("setup", snapshot, null);
+    expect(overlay).toContain("LLM: ready");
+    expect(overlay).toContain("Use /setup for the interactive profile picker.");
+    expect(overlay).not.toContain("/default <profile-id>");
+    expect(overlay).toContain("auth=codex-cli");
   });
 });

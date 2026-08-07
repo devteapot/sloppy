@@ -12,6 +12,8 @@ Solid, an alternate screen, or privileged in-process runtime access.
 The UI model is intentionally scrollback-preserving:
 
 - chat transcript and composer stay in the terminal's native scrollback
+- the chat shell docks composer/status to the bottom of the viewport so short
+  transcripts do not jump when bottom-anchored overlays open
 - overlays are temporary bottom panels for setup, approvals, tasks, apps,
   inspector, runtime, and help
 - Ctrl+K opens a command palette projected from built-in commands, live typed
@@ -50,10 +52,17 @@ Implemented:
   preview, with actions available through the command palette
 - status line with workspace, model, context usage, and plugin indicator templates
 - above-composer turn status text rendered from the TUI human label mapper
-- boxed composer frame with the current local interaction mode label
-- mode cycling with Shift+Tab: `default`, `plan`
-- session approval mode with `/approval [normal|auto]`; the TUI invokes the
-  typed `approval.setMode` command and renders the session-owned mode
+- boxed composer frame (no local interaction-mode chip; approval mode lives in the prompt gutter)
+- Shift+Tab toggles session approval mode between `normal` and `auto`
+- session approval mode with `/approval [normal|auto|toggle]`; the TUI keeps a
+  thin harness builtin that forwards to the default-enabled `autonomy` plugin
+  (`/autonomy:approval`), which drives core `approval.setMode` / Session-owned
+  mode (ADR 0008). Disable `plugins.autonomy` to clamp auto mode off.
+- optional first-party `plan-mode` plugin (disabled by default) owns extension-backed
+  `/plan` state, `/plan-mode:plan` slash enter/exit/clear, and a status indicator;
+  soft planning guidance only, not a mutation hard-block
+- optional first-party `audit` plugin (disabled by default) owns the JSONL event-log
+  sink; `SLOPPY_EVENT_LOG` / `--event-log` remain convenience enable paths
 - explicit verbosity commands: `/verbosity` reports the current presentation depth, while `/verbosity compact` and `/verbosity verbose` switch between the two modes
 - composer autocomplete for command-name-only slash completion from built-in
   commands and namespaced plugin action presentations whose server-computed
@@ -80,6 +89,9 @@ Implemented:
 - dormant supervised sessions backed by snapshots and restored lazily when
   selected
 - route overlays for setup, approvals, tasks, apps, inspect, runtime, and help
+- `/setup` opens an interactive profile SelectList (set default, delete
+  profile/key, reload) over the setup status overlay; slash aliases
+  `/default`, `/delete-profile`, and `/delete-key` call the same Session APIs
 - plugin notifications projected into the notice line
 - OSC 52 copy helper is available; direct copy binding is deferred to avoid
   stealing editor keys
@@ -165,13 +177,13 @@ names, aliases, grammar, parsing, autocomplete metadata, and static palette
 actions. Live queue, approval, task, session, and plugin actions remain
 snapshot-driven projections in `palette-items.ts`.
 
-The composer owns the input frame, prompt gutter, placeholder, autocomplete presentation, and local mode label rendering. The mode label, live slash entries, and session workspace root are passed from `AppUi`; the composer does not own runtime policy.
+The composer owns the input frame, prompt gutter, placeholder, and autocomplete presentation. Approval mode is shown in the prompt gutter; planning-first posture is owned by the opt-in `plan-mode` session plugin when enabled, not by a local TUI chip.
 
 ## Interaction Map
 
 - Enter: submit composer text or slash command
 - Ctrl+K: command palette
-- Shift+Tab: cycle mode chip between `default` and `plan`
+- Shift+Tab: toggle approval mode (`normal`/`auto`)
 - `/approval [normal|auto]`: show or set the session approval mode
 - `/approval` accepts only `normal`, `auto`, and `toggle`; `yolo` remains a
   launch flag spelling, not an in-app command alias
@@ -180,6 +192,7 @@ The composer owns the input frame, prompt gutter, placeholder, autocomplete pres
 - Esc: close overlay, otherwise clear slash-command draft, otherwise cancel active turn when cancellable
 - Ctrl+K: command palette, including approval/task actions
 - Ctrl+C: disconnect session/supervisor and exit
+- With `plugins.plan-mode.enabled: true`: `/plan-mode:plan [note]|exit|clear` enters or leaves planning-first mode
 
 ## Design Rules
 

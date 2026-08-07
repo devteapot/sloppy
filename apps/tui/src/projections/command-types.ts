@@ -7,16 +7,10 @@ export type LocalCommand =
   | { type: "inspect_open" }
   | { type: "help" }
   | { type: "clear" }
+  | { type: "queue_clear" }
   | { type: "quit" }
   | { type: "verbosity"; mode: Verbosity | "show" }
   | { type: "approval_mode"; mode: ApprovalMode | "show" | "toggle" }
-  | {
-      type: "goal";
-      action: "show" | "create" | "pause" | "resume" | "complete" | "clear";
-      objective?: string;
-      tokenBudget?: number;
-      message?: string;
-    }
   | {
       type: "runtime";
       action: "refresh" | "export" | "inspect" | "apply" | "revert";
@@ -71,6 +65,9 @@ export type LocalCommand =
       adapterId?: string;
       makeDefault: boolean;
     }
+  | { type: "profile_set_default"; profileId: string }
+  | { type: "profile_delete"; profileId: string }
+  | { type: "profile_delete_key"; profileId: string }
   | { type: "rejected"; reason: string }
   | { type: "queue_cancel"; target: string | number }
   | { type: "approval_resolve"; approvalId: string; resolution: "approve" | "reject" }

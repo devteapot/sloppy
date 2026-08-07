@@ -4,21 +4,31 @@ import type {
   LlmEndpointModelConfig,
   LlmProtocol,
 } from "../config/schema";
+import { endpointIdToPiProvider, getSharedPiModels } from "../pi/models";
 
 export type BuiltInLlmEndpoint = LlmEndpointConfig & {
   defaultModel: string;
 };
 
-// Maintained by hand; there is no auto-fetch of provider specs. When vendors
-// ship new defaults, update the model ids and context/output limits here and
-// in tests/llm-provider-defaults.test.ts together.
+/**
+ * Sloppy endpoint catalog: auth, routing, default model ids, and compat overlays.
+ * Context/output token limits prefer live pi-ai provider catalogs via
+ * {@link resolveEndpointModelMetadata}; numbers below are fallbacks when pi
+ * has no entry (custom routers / unknown models).
+ */
 export const DEFAULT_LLM_ENDPOINTS: Record<string, BuiltInLlmEndpoint> = {
   anthropic: {
     label: "Anthropic",
     protocol: "anthropic-messages",
     auth: { type: "env", env: "ANTHROPIC_API_KEY" },
-    defaultModel: "claude-sonnet-4-20250514",
+    defaultModel: "claude-sonnet-4-6",
     models: {
+      "claude-sonnet-4-6": {
+        contextWindowTokens: 1_000_000,
+        maxOutputTokens: 128_000,
+        capabilities: { tools: true, images: true },
+      },
+      // Legacy alias kept for existing profiles; prefer claude-sonnet-4-6.
       "claude-sonnet-4-20250514": {
         contextWindowTokens: 200_000,
         maxOutputTokens: 64_000,
@@ -33,7 +43,7 @@ export const DEFAULT_LLM_ENDPOINTS: Record<string, BuiltInLlmEndpoint> = {
     defaultModel: "gpt-5.4",
     models: {
       "gpt-5.4": {
-        contextWindowTokens: 1_050_000,
+        contextWindowTokens: 272_000,
         maxOutputTokens: 128_000,
         capabilities: { tools: true, images: true },
       },
@@ -49,6 +59,7 @@ export const DEFAULT_LLM_ENDPOINTS: Record<string, BuiltInLlmEndpoint> = {
       "grok-4.5": {
         label: "Grok 4.5",
         contextWindowTokens: 500_000,
+        maxOutputTokens: 500_000,
         capabilities: { tools: true, images: true },
       },
     },
@@ -56,13 +67,14 @@ export const DEFAULT_LLM_ENDPOINTS: Record<string, BuiltInLlmEndpoint> = {
   "openai-codex": {
     label: "OpenAI Codex",
     protocol: "openai-codex",
-    baseUrl: "https://chatgpt.com/backend-api/codex",
+    // Match pi-ai's openai-codex catalog; URL helpers append /codex/responses.
+    baseUrl: "https://chatgpt.com/backend-api",
     auth: { type: "codex" },
     defaultModel: "gpt-5.6-sol",
     models: {
       "gpt-5.6-sol": {
         label: "GPT-5.6 Sol",
-        contextWindowTokens: 258_400,
+        contextWindowTokens: 272_000,
         maxOutputTokens: 128_000,
         capabilities: { tools: true, images: true },
         compat: {
@@ -73,7 +85,7 @@ export const DEFAULT_LLM_ENDPOINTS: Record<string, BuiltInLlmEndpoint> = {
       },
       "gpt-5.6-terra": {
         label: "GPT-5.6 Terra",
-        contextWindowTokens: 258_400,
+        contextWindowTokens: 272_000,
         maxOutputTokens: 128_000,
         capabilities: { tools: true, images: true },
         compat: {
@@ -84,7 +96,7 @@ export const DEFAULT_LLM_ENDPOINTS: Record<string, BuiltInLlmEndpoint> = {
       },
       "gpt-5.6-luna": {
         label: "GPT-5.6 Luna",
-        contextWindowTokens: 258_400,
+        contextWindowTokens: 272_000,
         maxOutputTokens: 128_000,
         capabilities: { tools: true, images: true },
         compat: {
@@ -94,8 +106,8 @@ export const DEFAULT_LLM_ENDPOINTS: Record<string, BuiltInLlmEndpoint> = {
         },
       },
       "gpt-5.5": {
-        contextWindowTokens: 258_400,
-        maxOutputTokens: 64_000,
+        contextWindowTokens: 272_000,
+        maxOutputTokens: 128_000,
         capabilities: { tools: true, images: true },
         compat: {
           kind: "openai",
@@ -166,11 +178,59 @@ export function getDefaultEndpointProtocol(endpointId: string): LlmProtocol | un
   return DEFAULT_LLM_ENDPOINTS[endpointId]?.protocol;
 }
 
+/** Look up context/output limits from the live pi-ai catalog when available. */
+export function lookupPiModelLimits(
+  endpointId: string,
+  protocol: LlmProtocol,
+  modelId: string,
+): { contextWindowTokens: number; maxOutputTokens: number; images: boolean } | undefined {
+  try {
+    const providerId = endpointIdToPiProvider(endpointId, protocol);
+    const model = getSharedPiModels().getModel(providerId, modelId);
+    if (!model) {
+      return undefined;
+    }
+    return {
+      contextWindowTokens: model.contextWindow,
+      maxOutputTokens: model.maxTokens,
+      images: model.input.includes("image"),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Resolve model metadata for an endpoint. Explicit Sloppy YAML overrides win;
+ * otherwise pi catalog limits fill context/output windows when present.
+ */
 export function resolveEndpointModelMetadata(
-  endpoint: Pick<LlmEndpointConfig, "models">,
+  endpoint: Pick<LlmEndpointConfig, "models" | "protocol">,
   model: string,
+  endpointId?: string,
 ): LlmEndpointModelConfig | undefined {
-  return endpoint.models[model];
+  const local = endpoint.models[model];
+  const pi =
+    endpointId !== undefined
+      ? lookupPiModelLimits(endpointId, endpoint.protocol, model)
+      : undefined;
+
+  if (!local && !pi) {
+    return undefined;
+  }
+
+  return {
+    ...(local ?? {}),
+    contextWindowTokens: local?.contextWindowTokens ?? pi?.contextWindowTokens,
+    maxOutputTokens: local?.maxOutputTokens ?? pi?.maxOutputTokens,
+    capabilities: {
+      tools: local?.capabilities?.tools ?? true,
+      images: local?.capabilities?.images ?? pi?.images ?? false,
+      ...(local?.capabilities ?? {}),
+    },
+    ...(local?.compat ? { compat: local.compat } : {}),
+    ...(local?.label ? { label: local.label } : {}),
+  };
 }
 
 export function mergeEndpointConfig(

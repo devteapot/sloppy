@@ -61,12 +61,29 @@ export const BUILTIN_COMMAND_SPECS: BuiltinCommandSpec[] = [
   {
     name: "clear",
     aliases: ["new"],
-    hiddenAliases: ["queue-clear", "discard-queue"],
-    description: "Discard the queued message buffer",
+    description: "Clear the composer input",
     parse: () => ({ type: "clear" }),
   },
+  {
+    name: "queue-clear",
+    aliases: ["discard-queue"],
+    description: "Discard all queued messages",
+    parse: () => ({ type: "queue_clear" }),
+  },
   routeSpec("chat", "Open the chat route"),
-  routeSpec("setup", "Manage LLM profiles and credentials"),
+  {
+    name: "setup",
+    description: "Manage LLM profiles and credentials",
+    parse: () => ({ type: "route", route: "setup" }),
+    palette: [
+      {
+        id: "route:setup",
+        label: "Open setup",
+        description: "Select, delete, or inspect LLM profiles",
+        command: { type: "route", route: "setup" },
+      },
+    ],
+  },
   routeSpec("approvals", "Review pending approvals"),
   routeSpec("tasks", "Inspect provider tasks"),
   routeSpec("apps", "List attached external providers"),
@@ -107,7 +124,7 @@ export const BUILTIN_COMMAND_SPECS: BuiltinCommandSpec[] = [
     name: "approval",
     aliases: ["approval-mode"],
     signature: "[normal|auto|toggle]",
-    description: "Show or set the session approval mode",
+    description: "Show or set the session approval mode (via plugins.autonomy)",
     parse: parseApprovalCommand,
     palette: [
       {
@@ -117,13 +134,6 @@ export const BUILTIN_COMMAND_SPECS: BuiltinCommandSpec[] = [
         command: { type: "approval_mode", mode: "toggle" },
       },
     ],
-  },
-  {
-    name: "goal",
-    signature: "<objective>|pause|resume|complete|clear [--token-budget n]",
-    description: "Manage the persistent session goal compatibility command",
-    discoverable: false,
-    parse: parseGoalCommand,
   },
   {
     name: "query",
@@ -148,7 +158,29 @@ export const BUILTIN_COMMAND_SPECS: BuiltinCommandSpec[] = [
     aliases: ["secret-profile"],
     signature: "<provider> <model>",
     description: "Deferred: masked profile entry is not available in the inline TUI",
+    discoverable: false,
     parse: (args, input) => parseProfileCommand(args, input, true),
+  },
+  {
+    name: "default",
+    aliases: ["use-profile", "select-profile"],
+    signature: "<profile-id>",
+    description: "Set the default LLM profile for this config",
+    parse: parseProfileIdCommand("profile_set_default", "default"),
+  },
+  {
+    name: "delete-profile",
+    aliases: ["remove-profile"],
+    signature: "<profile-id>",
+    description: "Delete a managed LLM profile",
+    parse: parseProfileIdCommand("profile_delete", "delete-profile"),
+  },
+  {
+    name: "delete-key",
+    aliases: ["delete-api-key", "remove-key"],
+    signature: "<profile-id>",
+    description: "Delete the stored API key for a managed profile",
+    parse: parseProfileIdCommand("profile_delete_key", "delete-key"),
   },
   {
     name: "queue-cancel",
@@ -244,37 +276,6 @@ function parseApprovalCommand(args: string[]): LocalCommand {
   return { type: "rejected", reason: "Usage: /approval [normal|auto|toggle]" };
 }
 
-function parseGoalCommand(args: string[], input: string): LocalCommand {
-  if (args.length === 0) {
-    return { type: "goal", action: "show" };
-  }
-  const subcommand = args[0]?.toLowerCase();
-  if (subcommand === "pause" || subcommand === "resume") {
-    return { type: "goal", action: subcommand, message: args.slice(1).join(" ") || undefined };
-  }
-  if (subcommand === "complete" || subcommand === "done") {
-    return { type: "goal", action: "complete", message: args.slice(1).join(" ") || undefined };
-  }
-  if (subcommand === "clear") {
-    return { type: "goal", action: "clear" };
-  }
-  const parsed = parseCommandOptions(
-    subcommand === "set" || subcommand === "create" ? args.slice(1) : args,
-  );
-  const objective = parsed.positionals.join(" ").trim();
-  if (!objective) {
-    return { type: "unknown", name: input };
-  }
-  return {
-    type: "goal",
-    action: "create",
-    objective,
-    tokenBudget: parsePositiveInteger(
-      parsed.values["token-budget"] ?? parsed.values.budget ?? parsed.values.tokens,
-    ),
-  };
-}
-
 function parseRuntimeCommand(args: string[], input: string): LocalCommand {
   const action = args[0]?.toLowerCase();
   if (!action) {
@@ -351,6 +352,19 @@ function parseProfileCommand(args: string[], input: string, withSecret: boolean)
     makeDefault: !parsed.flags.has("no-default"),
   };
   return withSecret ? { type: "profile_secret", ...profile } : { type: "profile", ...profile };
+}
+
+function parseProfileIdCommand(
+  type: "profile_set_default" | "profile_delete" | "profile_delete_key",
+  usageName: string,
+): CommandParser {
+  return (args) => {
+    const profileId = args[0]?.trim();
+    if (!profileId) {
+      return { type: "rejected", reason: `Usage: /${usageName} <profile-id>` };
+    }
+    return { type, profileId };
+  };
 }
 
 function parseQueueCancelCommand(args: string[], input: string): LocalCommand {

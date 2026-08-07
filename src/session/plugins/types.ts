@@ -8,6 +8,7 @@ import type { SessionStore } from "../store";
 import type { SessionSnapshotMigrator, SessionSnapshotRecoverer } from "../store/persistence";
 import type {
   AgentSessionSnapshot,
+  ApprovalMode,
   QueuedSessionMessage,
   SessionSnapshotProjector,
   SessionStoreEventType,
@@ -88,6 +89,7 @@ export type PluginRuntimeContext = {
     position: number;
   };
   drainQueue: () => void;
+  setApprovalMode: (mode: ApprovalMode) => { mode: ApprovalMode };
   audit: (event: Record<string, unknown> & { kind: string }) => void;
 };
 

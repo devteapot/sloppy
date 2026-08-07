@@ -293,6 +293,7 @@ export class SessionRuntime {
       buildToolResultBlock,
       isAbortError: isLlmAbortError,
     });
+    this.clampApprovalModeWithoutAutonomy();
     this.llmProfileBindingLease = this.requiresLlmProfile
       ? this.llmProfileManager.acquireProfileBinding(this.llmProfileId)
       : undefined;
@@ -321,6 +322,7 @@ export class SessionRuntime {
       startTurn: (request) => this.turns.startPluginTurn(request),
       queueTurn: (request) => this.turns.queuePluginTurn(request),
       drainQueue: () => this.turns.drainQueue(),
+      setApprovalMode: (mode) => this.setApprovalMode(mode),
       audit: (event) => this.audit(event),
     };
   }
@@ -435,6 +437,10 @@ export class SessionRuntime {
     return this.turns.cancelQueuedTurn(queuedMessageId);
   }
 
+  clearQueuedMessages(): { cancelled: string[]; status: string } {
+    return this.turns.clearQueuedTurns();
+  }
+
   clearExtension(namespace: string): { status: string; namespace: string; removed: boolean } {
     const removed = this.store.clearExtension(namespace);
     this.audit({ kind: "extension_cleared", namespace, removed });
@@ -532,6 +538,19 @@ export class SessionRuntime {
   setApprovalMode(mode: ApprovalMode): { mode: ApprovalMode } {
     this.turns.setApprovalMode(mode);
     return { mode };
+  }
+
+  private isAutonomyEnabled(): boolean {
+    return this.plugins.list().some((plugin) => plugin.id === "autonomy");
+  }
+
+  private clampApprovalModeWithoutAutonomy(): void {
+    if (this.isAutonomyEnabled()) {
+      return;
+    }
+    if (this.store.getSnapshot().approvalPolicy.mode === "auto") {
+      this.store.setApprovalMode("normal");
+    }
   }
 
   async reloadConfig(): Promise<{
