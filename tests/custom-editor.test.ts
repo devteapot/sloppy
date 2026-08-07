@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Terminal, TUI, visibleWidth } from "@earendil-works/pi-tui";
+import { type Terminal, type TUI, TuiMainScreen, visibleWidth } from "@earendil-works/pi-tui";
 
 import { ComposerAutocompleteProvider } from "../apps/tui/src/ui/composer-autocomplete";
 import { CustomEditor } from "../apps/tui/src/ui/custom-editor";
@@ -40,7 +40,7 @@ class TestTerminal implements Terminal {
 }
 
 function createEditorWithTui(): { tui: TUI; editor: CustomEditor } {
-  const tui = new TUI(new TestTerminal());
+  const tui = new TuiMainScreen(new TestTerminal());
   const editor = new CustomEditor(tui);
   tui.setFocus(editor);
   return { tui, editor };

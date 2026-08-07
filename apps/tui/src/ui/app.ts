@@ -4,7 +4,8 @@ import {
   type OverlayHandle,
   ProcessTerminal,
   Text,
-  TUI,
+  type TUI,
+  TuiMainScreen,
 } from "@earendil-works/pi-tui";
 
 import type { SessionClient } from "../backend/session-client";
@@ -56,7 +57,7 @@ export class AppUi {
     private readonly client: SessionClient,
     private readonly options: AppUiOptions = {},
   ) {
-    this.tui = new TUI(new ProcessTerminal());
+    this.tui = new TuiMainScreen(new ProcessTerminal());
     this.editor = new CustomEditor(this.tui);
     this.editor.onSubmit = (text) => {
       this.editor.setText("");

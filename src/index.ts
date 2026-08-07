@@ -21,7 +21,7 @@ export type { RoleProfile } from "./core/role";
 export { defaultRole } from "./core/role";
 export type { GatewayAuthorizer, WsGateway, WsGatewayOptions } from "./gateway";
 export { createDefaultAuthorizer, RELAY_CLOSE, startWsGateway } from "./gateway";
-export { OpenAICodexAdapter } from "./llm/openai-codex";
+export { getCodexAuthStatus, validateOpenAICodexBaseUrl } from "./llm/openai-codex";
 export { LlmConfigurationError, LlmProfileManager } from "./llm/profile-manager";
 export {
   buildRuntimeLlmConfig,

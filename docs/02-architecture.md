@@ -12,8 +12,8 @@ graphs. Those are compositions over SLOP providers.
 
 The default runtime includes:
 
-- `Agent` loop and LLM adapters
-- `ConsumerHub` for state subscriptions, query, invoke, and policy checks
+- pi-mono agent loop (`@earendil-works/pi-agent-core`) and LLM transport (`@earendil-works/pi-ai`)
+- SLOP ConsumerHub for state subscriptions, query, invoke, and policy checks
 - typed session and supervisor client APIs for UI and API consumers
 - deliberate SLOP projections for agent context and dynamic providers
 - durable public session snapshots with explicit stale-turn recovery
@@ -21,6 +21,11 @@ The default runtime includes:
 - approval queue and generic dangerous-action policy
 - first-party plugin catalog and runtime plugin manager
 - default first-party plugins: `apps`, `terminal`, and `filesystem`
+
+Sloppy does not own provider protocol clients or ordinary turn-loop plumbing.
+Those come from pi-mono. Sloppy owns the SLOP-native boundary: state trees,
+contextual affordances, ephemeral `<slop-state>` injection, approvals, plugins,
+and the typed Session/Supervisor APIs.
 
 The kernel has no hard-coded orchestrator role, scheduler, task DAG, or
 workflow-specific lifecycle hooks. Roles remain generic prompt/policy profiles.
@@ -62,9 +67,11 @@ behind it without changing consumers or widening the SLOP projection.
 The implementation keeps orchestration entrypoints separate from independently
 substantial mechanics:
 
-- `core/loop.ts` owns model-turn orchestration; `core/loop/tool-executor.ts`
-  owns one tool invocation and `tool-scheduler.ts` owns ordering, bounded safe
-  concurrency, and approval barriers.
+- `core/loop.ts` delegates model-turn orchestration to `src/pi/run-loop.ts`
+  (pi-agent-core). `core/loop/tool-executor.ts` owns one Sloppy tool invocation
+  and `tool-scheduler.ts` owns approval-resume ordering for suspended batches.
+- `src/pi/` owns the pi-mono bridge: model resolution (`pi-ai`), agent turns
+  (`pi-agent-core`), message conversion, and affordance→AgentTool projection.
 - `ConsumerHub` remains the state/query/invoke and policy boundary, while
   `provider-connection.ts` owns connection teardown mechanics and
   `dangerous-affordance-index.ts` owns safety metadata discovered from trees.

@@ -28,14 +28,11 @@ Pre-alpha, but no longer docs-only.
 Current checked-in implementation includes:
 
 - Bun + TypeScript project scaffold
-- provider-native LLM adapter layer with:
-  - native Anthropic/Claude support
-  - native OpenAI Responses support for OpenAI and xAI/Grok
-  - OpenAI-compatible Chat Completions support for OpenRouter, Ollama, and custom routers
-  - native OpenAI Codex subscription support through the Codex CLI auth store
-  - native Gemini support
-  - exact-issuer replay of private Anthropic thinking signatures, Gemini thought
-    signatures, and OpenAI encrypted reasoning items across tool turns
+- pi-mono foundation for agent turns and LLM transport:
+  - `@earendil-works/pi-agent-core` for the agent loop and tool continuation
+  - `@earendil-works/pi-ai` for Anthropic, OpenAI, Gemini, xAI, OpenRouter,
+    Codex, and OpenAI-compatible/local endpoints
+  - Sloppy-owned SLOP state injection, affordance tools, and approvals on top
 - consumer hub for first-party plugin and live-discovered SLOP providers
 - typed runtime-service registry for stable same-process collaboration between
   first-party capabilities, without sending internal calls through SLOP
