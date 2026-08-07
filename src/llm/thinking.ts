@@ -65,14 +65,18 @@ export function normalizeThinkingConfig(
 }
 
 function modelLikelyForcesThinking(
-  protocol: LlmProtocol | "session-agent",
+  protocol: LlmProtocol | "session-agent" | "engine",
   model: string,
 ): boolean {
   const normalized = model.toLowerCase();
   if (protocol === "gemini") {
     return normalized.startsWith("gemini-2.5-pro") || normalized.startsWith("gemini-3");
   }
-  if (protocol !== "session-agent" && OPENAI_REASONING_PROTOCOLS.has(protocol)) {
+  if (
+    protocol !== "session-agent" &&
+    protocol !== "engine" &&
+    OPENAI_REASONING_PROTOCOLS.has(protocol)
+  ) {
     return (
       normalized.startsWith("o") ||
       normalized.includes("gpt-5") ||
@@ -87,14 +91,14 @@ function modelLikelyForcesThinking(
 }
 
 export function resolveEffectiveThinkingConfig(options: {
-  protocol: LlmProtocol | "session-agent";
+  protocol: LlmProtocol | "session-agent" | "engine";
   model: string;
   global?: LlmThinkingConfigInput;
   profile?: LlmThinkingConfigInput;
   reasoningEffort?: LlmReasoningEffort;
 }): EffectiveThinkingConfig {
   const normalized = normalizeThinkingConfig(options.global, options.profile);
-  const providerUnsupported = options.protocol === "session-agent";
+  const providerUnsupported = options.protocol === "session-agent" || options.protocol === "engine";
   const forced = !providerUnsupported && modelLikelyForcesThinking(options.protocol, options.model);
   const effectiveEnabled = providerUnsupported ? false : normalized.enabled || forced;
   const effectiveReason: LlmThinkingEffectiveReason = providerUnsupported

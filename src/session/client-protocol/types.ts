@@ -88,13 +88,20 @@ export type ClientServerMessage<TSnapshot> =
 export type SaveLlmProfileInput = {
   profileId?: string;
   label?: string;
-  kind?: "native" | "session-agent";
+  kind?: "native" | "session-agent" | "engine";
   endpointId?: string;
+  engine?: string;
+  dialect?: string;
+  transport?: {
+    type: "unix";
+    path: string;
+  };
   model?: string;
   reasoningEffort?: string;
   thinkingEnabled?: boolean;
   thinkingDisplay?: "visible" | "hidden";
   adapterId?: string;
+  contextWindowTokens?: number;
   apiKey?: string;
   makeDefault?: boolean;
 };

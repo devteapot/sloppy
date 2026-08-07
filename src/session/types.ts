@@ -213,11 +213,18 @@ export type LlmProfileOrigin = "managed" | "environment" | "fallback";
 export type LlmSecureStoreStatus = "available" | "unavailable" | "unsupported";
 
 export type LlmProfileSnapshot = {
-  kind: "native" | "session-agent";
+  kind: "native" | "session-agent" | "engine";
   id: string;
   label?: string;
   endpointId?: string;
   protocol?: string;
+  engine?: string;
+  dialect?: string;
+  transport?: {
+    type: string;
+    path?: string;
+    url?: string;
+  };
   model: string;
   reasoningEffort?: string;
   thinkingEnabled?: boolean;

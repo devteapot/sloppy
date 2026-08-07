@@ -146,6 +146,13 @@ export const FIRST_PARTY_PLUGIN_MANIFEST = [
     providerIds: ["a2a"],
   },
   {
+    id: "inference-engines",
+    version: "1.0.0",
+    defaultEnabled: true,
+    description: "Configured local inference engine status mirror.",
+    providerIds: ["inference-engines"],
+  },
+  {
     id: "mcp",
     version: "1.0.0",
     defaultEnabled: false,

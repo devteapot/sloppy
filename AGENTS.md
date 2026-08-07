@@ -27,6 +27,7 @@
 - State observation is primary; affordance invocation is secondary.
 - Provider-native tool calling is only the LLM adapter layer, not the architecture.
 - Built-in capabilities are implemented as SLOP providers.
+- Engine-native model profiles (`llm.profiles[].kind: engine`) use Unix NDJSON + DSML for DS4-compatible local engines; the default `inference-engines` plugin mirrors status only.
 - Stable same-process dependencies are assembled through typed runtime services;
   SLOP is the agent-context projection and dynamic provider integration
   boundary, not the internal dependency-injection or ordinary UI transport.

@@ -102,11 +102,20 @@ export class InProcessSessionApi implements SessionClientApi {
       ...(input.label && { label: input.label }),
       ...(input.kind && { kind: input.kind }),
       ...(input.endpointId && { endpoint_id: input.endpointId }),
+      ...(input.engine && { engine: input.engine }),
+      ...(input.dialect && { dialect: input.dialect }),
+      ...(input.transport && {
+        transport_type: input.transport.type,
+        transport_path: input.transport.path,
+      }),
       ...(input.model && { model: input.model }),
       ...(input.reasoningEffort && { reasoning_effort: input.reasoningEffort }),
       ...(input.thinkingEnabled !== undefined && { thinking_enabled: input.thinkingEnabled }),
       ...(input.thinkingDisplay && { thinking_display: input.thinkingDisplay }),
       ...(input.adapterId && { adapter_id: input.adapterId }),
+      ...(input.contextWindowTokens !== undefined && {
+        context_window_tokens: input.contextWindowTokens,
+      }),
       ...(input.apiKey && { api_key: input.apiKey }),
       ...(input.makeDefault !== undefined && { make_default: input.makeDefault }),
     });

@@ -52,7 +52,11 @@ function renderSetup(snapshot: SessionViewSnapshot): string {
       const thinking = profile.thinkingEffectiveReason
         ? ` thinking=${profile.thinkingEffectiveEnabled ? "on" : "off"}/${singleLineText(profile.thinkingDisplay ?? "visible")}/${singleLineText(profile.thinkingEffort ?? "-")}`
         : "";
-      const route = singleLineText(profile.endpointId ?? profile.adapterId ?? profile.kind);
+      const route = singleLineText(
+        profile.kind === "engine"
+          ? `engine:${profile.engine ?? "local"}`
+          : (profile.endpointId ?? profile.adapterId ?? profile.kind),
+      );
       const key =
         profile.keySource === "external_auth"
           ? " auth=codex-cli"

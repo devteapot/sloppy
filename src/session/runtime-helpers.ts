@@ -84,14 +84,16 @@ export function resolveInitialLlmRoute(config: SloppyConfig): {
   };
 }
 
-export function parseProfileKind(value: unknown): "native" | "session-agent" | undefined {
+export function parseProfileKind(
+  value: unknown,
+): "native" | "session-agent" | "engine" | undefined {
   if (value === undefined || value === null || value === "") {
     return undefined;
   }
-  if (value === "native" || value === "session-agent") {
+  if (value === "native" || value === "session-agent" || value === "engine") {
     return value;
   }
-  throw new Error("LLM profile kind must be 'native' or 'session-agent'.");
+  throw new Error("LLM profile kind must be 'native', 'session-agent', or 'engine'.");
 }
 
 function stringifyResultMessage(result: ResultMessage): string {

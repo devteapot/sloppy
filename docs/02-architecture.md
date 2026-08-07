@@ -20,12 +20,21 @@ The default runtime includes:
 - provider discovery
 - approval queue and generic dangerous-action policy
 - first-party plugin catalog and runtime plugin manager
-- default first-party plugins: `apps`, `terminal`, and `filesystem`
+- default first-party plugins: `apps`, `terminal`, `filesystem`, and
+  `inference-engines`
 
 Sloppy does not own provider protocol clients or ordinary turn-loop plumbing.
 Those come from pi-mono. Sloppy owns the SLOP-native boundary: state trees,
 contextual affordances, ephemeral `<slop-state>` injection, approvals, plugins,
 and the typed Session/Supervisor APIs.
+
+The current model backend path supports hosted/API adapters (via pi-ai) and
+engine-native profiles. Engine-native backends are selected through
+`llm.profiles[].kind: engine`, connect to an inference endpoint over a narrow
+engine protocol, and still feed the same loop, SLOP provider affordances,
+approvals, transcript, and session surfaces. Generation is not exposed as a
+model-visible provider action. The broader multi-engine direction is tracked in
+`docs/future/engine-native-backends.md`.
 
 The kernel has no hard-coded orchestrator role, scheduler, task DAG, or
 workflow-specific lifecycle hooks. Roles remain generic prompt/policy profiles.

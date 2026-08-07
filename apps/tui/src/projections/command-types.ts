@@ -43,7 +43,7 @@ export type LocalCommand =
       type: "profile";
       profileId?: string;
       label?: string;
-      kind?: "native" | "session-agent";
+      kind?: "native" | "session-agent" | "engine";
       endpointId?: string;
       model?: string;
       reasoningEffort?: string;
@@ -56,7 +56,7 @@ export type LocalCommand =
       type: "profile_secret";
       profileId?: string;
       label?: string;
-      kind?: "native" | "session-agent";
+      kind?: "native" | "session-agent" | "engine";
       endpointId?: string;
       model?: string;
       reasoningEffort?: string;
