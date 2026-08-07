@@ -273,8 +273,7 @@ function mapGoalState(
     thinkingTokens: typeof state.thinkingTokens === "number" ? state.thinkingTokens : 0,
     totalTokens: typeof state.totalTokens === "number" ? state.totalTokens : 0,
     elapsedMs: typeof state.elapsedMs === "number" ? state.elapsedMs : 0,
-    continuationCount:
-      typeof state.continuationCount === "number" ? state.continuationCount : 0,
+    continuationCount: typeof state.continuationCount === "number" ? state.continuationCount : 0,
     lastTurnId: typeof state.lastTurnId === "string" ? state.lastTurnId : undefined,
     message: typeof state.message === "string" ? state.message : undefined,
     evidence: Array.isArray(state.evidence)
