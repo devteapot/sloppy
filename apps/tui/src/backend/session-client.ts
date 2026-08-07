@@ -200,6 +200,10 @@ export class SessionClient {
     return this.call(() => this.ensureApi().cancelQueuedMessage(id));
   }
 
+  async clearQueuedMessages(): Promise<ResultMessage> {
+    return this.call(() => this.ensureApi().clearQueuedMessages());
+  }
+
   async createGoal(input: CreateGoalInput): Promise<ResultMessage> {
     return this.invokePlugin("persistent-goal", "create", {
       objective: input.objective,

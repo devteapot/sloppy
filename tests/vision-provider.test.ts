@@ -47,7 +47,10 @@ describe("VisionProvider", () => {
         analyses_done: 0,
         cache_size: 0,
         default_dimensions: "640x480",
+        simulated: true,
       });
+      expect(session.summary).toContain("SIMULATED");
+      expect(provider.server.name).toBe("Vision (simulated)");
       expect(session.affordances?.map((affordance) => affordance.action)).toEqual([
         "generate_image",
         "analyze_image",

@@ -135,6 +135,7 @@ export type SessionClientApi = SnapshotClientApi<SessionClientSnapshot> & {
   waitForIdle(): Promise<void>;
   cancelTurn(): Promise<unknown>;
   cancelQueuedMessage(queuedMessageId: string): Promise<unknown>;
+  clearQueuedMessages(): Promise<unknown>;
   setApprovalMode(mode: ApprovalMode): Promise<unknown>;
   approveApproval(approvalId: string): Promise<unknown>;
   rejectApproval(approvalId: string, reason?: string): Promise<unknown>;

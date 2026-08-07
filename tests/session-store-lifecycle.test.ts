@@ -462,6 +462,16 @@ describe("SessionStore — queued messages", () => {
     expect(store.getSnapshot().queue.map((message) => message.id)).toEqual([second.id]);
     expect(() => store.removeQueuedMessage(first.id)).toThrow(/Unknown queued message/);
   });
+
+  test("clearQueuedMessages discards the entire queue", () => {
+    const store = createStore();
+    const first = store.enqueueMessage("first");
+    const second = store.enqueueMessage("second");
+
+    expect(store.clearQueuedMessages()).toEqual([first.id, second.id]);
+    expect(store.getSnapshot().queue).toEqual([]);
+    expect(store.clearQueuedMessages()).toEqual([]);
+  });
 });
 
 describe("SessionStore — transcript & turn lifecycle", () => {

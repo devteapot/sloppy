@@ -4,7 +4,7 @@ import type { ApprovalMode } from "../backend/slop-types";
 import type { SlashEntry } from "../projections/slash-catalog";
 import { ComposerAutocompleteProvider } from "./composer-autocomplete";
 import { padToWidth } from "./format";
-import { dim, editorTheme, green, orange, red, redOrange, teal } from "./theme";
+import { dim, editorTheme, green, orange, red, redOrange } from "./theme";
 
 type ComposerSigilKind = "default" | "slash" | "shell";
 
@@ -170,9 +170,6 @@ export class CustomEditor extends Editor {
   }
 
   private modeFrameStyle(): (value: string) => string {
-    if (this.modeLabel === "plan") {
-      return teal;
-    }
     return dim;
   }
 }

@@ -29,7 +29,7 @@ These documents describe intended directions that should not be treated as imple
 ## Research
 
 - `research/prior-art.md` — OpenClaw, Hermes Agent, and adjacent runtime/auth notes.
-- `research/agent-harnesses-and-tui-audit.md` — May 2026 comparison of Hermes Agent, OpenClaw, pi-mono, Claude Code, Factory Droid, OpenCode, and Sloppy, with a detailed current TUI audit.
+- `research/agent-harnesses-and-tui-audit.md` — May 2026 comparison of Hermes Agent, OpenClaw, pi-mono, Claude Code, Factory Droid, OpenCode, and Sloppy, with a detailed TUI audit (historical snapshot; current runtime is pi-mono-based — see ADR 0009 and `docs/03-mvp-plan.md`).
 
 ## Archive
 

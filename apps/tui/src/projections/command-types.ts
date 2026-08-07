@@ -7,6 +7,7 @@ export type LocalCommand =
   | { type: "inspect_open" }
   | { type: "help" }
   | { type: "clear" }
+  | { type: "queue_clear" }
   | { type: "quit" }
   | { type: "verbosity"; mode: Verbosity | "show" }
   | { type: "approval_mode"; mode: ApprovalMode | "show" | "toggle" }

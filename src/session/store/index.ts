@@ -328,6 +328,14 @@ export class SessionStore {
     return message;
   }
 
+  clearQueuedMessages(): string[] {
+    const ids = queue.clearQueuedMessages(this.state);
+    if (ids.length > 0) {
+      this.emit();
+    }
+    return ids;
+  }
+
   appendAssistantText(turnId: string, chunk: string): void {
     if (transcript.appendAssistantText(this.state, turnId, chunk)) {
       this.emit();

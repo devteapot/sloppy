@@ -435,6 +435,10 @@ export class SessionRuntime {
     return this.turns.cancelQueuedTurn(queuedMessageId);
   }
 
+  clearQueuedMessages(): { cancelled: string[]; status: string } {
+    return this.turns.clearQueuedTurns();
+  }
+
   clearExtension(namespace: string): { status: string; namespace: string; removed: boolean } {
     const removed = this.store.clearExtension(namespace);
     this.audit({ kind: "extension_cleared", namespace, removed });

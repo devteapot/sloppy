@@ -726,6 +726,112 @@ describe("TUI client contribution mapping", () => {
     expect(buildSlashEntries().find((entry) => entry.name === "delete-key")).toBeTruthy();
   });
 
+  test("separates composer /clear from real queue discard", () => {
+    expect(parseLocalCommand("/clear")).toEqual({ type: "clear" });
+    expect(parseLocalCommand("/new")).toEqual({ type: "clear" });
+    expect(parseLocalCommand("/queue-clear")).toEqual({ type: "queue_clear" });
+    expect(parseLocalCommand("/discard-queue")).toEqual({ type: "queue_clear" });
+    expect(buildSlashEntries().find((entry) => entry.name === "clear")?.description).toContain(
+      "composer",
+    );
+    expect(buildSlashEntries().find((entry) => entry.name === "queue-clear")?.description).toContain(
+      "queued",
+    );
+  });
+
+  test("wires persistent-goal lifecycle verbs on builtin and plugin slash forms", () => {
+    expect(parseLocalCommand("/goal")).toEqual({ type: "goal", action: "show" });
+    expect(parseLocalCommand("/goal pause waiting")).toEqual({
+      type: "goal",
+      action: "pause",
+      message: "waiting",
+    });
+    expect(parseLocalCommand("/goal done shipped")).toEqual({
+      type: "goal",
+      action: "complete",
+      message: "shipped",
+    });
+    expect(parseLocalCommand("/goal clear")).toEqual({ type: "goal", action: "clear" });
+
+    const snapshot = {
+      ...EMPTY_SESSION_VIEW,
+      plugins: [
+        {
+          id: "persistent-goal",
+          version: "1.0.0",
+          status: "active",
+          description: "Persistent long-running session objective controls.",
+          ui: {
+            actions: [
+              {
+                id: "goal:create",
+                label: "Create goal",
+                command: "create",
+                available: true,
+                argument: { name: "objective", required: true, param: "objective" },
+                presentation: {
+                  tui: {
+                    slash: {
+                      name: "goal",
+                      signature: "<objective>|pause|resume|complete|clear",
+                    },
+                  },
+                },
+              },
+              {
+                id: "goal:pause",
+                label: "Pause goal",
+                command: "pause",
+                available: true,
+              },
+              {
+                id: "goal:complete",
+                label: "Complete goal",
+                command: "complete",
+                available: true,
+              },
+              {
+                id: "goal:clear",
+                label: "Clear goal",
+                command: "clear",
+                available: true,
+              },
+            ],
+          },
+        },
+      ],
+    };
+
+    expect(parsePluginSlashCommand("/persistent-goal:goal pause waiting", snapshot)).toEqual({
+      type: "plugin_action",
+      pluginId: "persistent-goal",
+      actionId: "goal:pause",
+      label: "Pause goal",
+      command: "pause",
+      params: { message: "waiting" },
+    });
+    expect(parsePluginSlashCommand("/persistent-goal:goal done", snapshot)).toEqual({
+      type: "plugin_action",
+      pluginId: "persistent-goal",
+      actionId: "goal:complete",
+      label: "Complete goal",
+      command: "complete",
+      params: undefined,
+    });
+  });
+
+  test("parses runtime inspect as a real proposals query", () => {
+    expect(parseLocalCommand("/runtime inspect")).toEqual({
+      type: "runtime",
+      action: "inspect",
+    });
+    expect(parseLocalCommand("/runtime inspect prop-1")).toEqual({
+      type: "runtime",
+      action: "inspect",
+      proposalId: "prop-1",
+    });
+  });
+
   test("setup palette exposes use/delete actions from the LLM snapshot", () => {
     const snapshot = {
       ...EMPTY_SESSION_VIEW,

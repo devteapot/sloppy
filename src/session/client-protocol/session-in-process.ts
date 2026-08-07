@@ -76,6 +76,10 @@ export class InProcessSessionApi implements SessionClientApi {
     return Promise.resolve(this.runtime.cancelQueuedMessage(queuedMessageId));
   }
 
+  clearQueuedMessages(): Promise<unknown> {
+    return Promise.resolve(this.runtime.clearQueuedMessages());
+  }
+
   setApprovalMode(mode: ApprovalMode): Promise<unknown> {
     return Promise.resolve(this.runtime.setApprovalMode(mode));
   }

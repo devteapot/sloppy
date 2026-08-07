@@ -7,7 +7,7 @@ import { formatCompact } from "./format";
 import { singleLineText } from "./render-safety";
 import { dim } from "./theme";
 
-export type InteractionMode = "default" | "plan";
+export type InteractionMode = "default";
 
 export class StatusLine implements Component {
   private leftText = "";

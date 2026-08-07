@@ -70,7 +70,8 @@ export const FIRST_PARTY_PLUGIN_MANIFEST = [
     id: "browser",
     version: "1.0.0",
     defaultEnabled: false,
-    description: "Browser automation provider.",
+    description:
+      "SIMULATED: fake browser navigate/screenshot state for demos (no real browser).",
     providerIds: ["browser"],
   },
   {
@@ -105,7 +106,8 @@ export const FIRST_PARTY_PLUGIN_MANIFEST = [
     id: "vision",
     version: "1.0.0",
     defaultEnabled: false,
-    description: "Image generation and analysis provider.",
+    description:
+      "SIMULATED: fake camera capture/analyze state for demos (no real camera/vision model).",
     providerIds: ["vision"],
   },
   {

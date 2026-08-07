@@ -58,6 +58,10 @@ export class SessionApiClient implements SessionClientApi {
     return this.rpc.request("queue.cancel", { queuedMessageId });
   }
 
+  clearQueuedMessages(): Promise<unknown> {
+    return this.rpc.request("queue.clear", {});
+  }
+
   setApprovalMode(mode: ApprovalMode): Promise<unknown> {
     return this.rpc.request("approval.setMode", { mode });
   }

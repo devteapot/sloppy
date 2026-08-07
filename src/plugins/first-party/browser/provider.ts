@@ -41,7 +41,7 @@ export class BrowserProvider {
 
     this.server = createSlopServer({
       id: "browser",
-      name: "Browser",
+      name: "Browser (simulated)",
     });
 
     this.server.register("session", () => this.buildSessionDescriptor());
@@ -218,8 +218,10 @@ export class BrowserProvider {
         navigation_count: this.navigationCount,
         screenshot_count: this.screenshotCount,
         viewport: { width: this.viewportWidth, height: this.viewportHeight },
+        simulated: true,
       },
-      summary: "Current browser session with tab and navigation state.",
+      summary:
+        "SIMULATED browser provider: tabs/history are in-memory stubs with no real browser process.",
       actions: {
         navigate: action(
           {
@@ -231,8 +233,9 @@ export class BrowserProvider {
           },
           async ({ url, new_tab }) => this.navigate(url, { new_tab }),
           {
-            label: "Navigate",
-            description: "Load a URL in the active tab or a new tab.",
+            label: "Navigate (simulated)",
+            description:
+              "SIMULATED: update in-memory tab/history state for a URL. Does not load a real page.",
             estimate: "slow",
           },
         ),
@@ -246,8 +249,8 @@ export class BrowserProvider {
           },
           async ({ tab_index }) => this.closeTab(tab_index),
           {
-            label: "Close Tab",
-            description: "Close a browser tab by index.",
+            label: "Close Tab (simulated)",
+            description: "SIMULATED: close an in-memory tab by index.",
             estimate: "instant",
           },
         ),
@@ -272,8 +275,9 @@ export class BrowserProvider {
           estimate: "instant",
         }),
         take_screenshot: action(async () => this.takeScreenshot(tab.index), {
-          label: "Take Screenshot",
-          description: "Capture the current viewport of this tab as a PNG.",
+          label: "Take Screenshot (simulated)",
+          description:
+            "SIMULATED: return a placeholder screenshot marker for this in-memory tab. No real pixels are captured.",
           idempotent: true,
           estimate: "fast",
         }),

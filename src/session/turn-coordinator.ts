@@ -83,6 +83,15 @@ export class TurnCoordinator {
     return { queuedMessageId, status: "cancelled" };
   }
 
+  clearQueuedTurns(): { cancelled: string[]; status: string } {
+    this.assertRunning();
+    const cancelled = this.deps.store.clearQueuedMessages();
+    for (const queuedMessageId of cancelled) {
+      this.deps.audit({ kind: "turn_queue_cancelled", queuedMessageId });
+    }
+    return { cancelled, status: "ok" };
+  }
+
   drainQueue(): void {
     this.startNextQueuedTurn();
   }

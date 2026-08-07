@@ -64,3 +64,15 @@ export function removeQueuedMessage(
   state.sessionChanged = true;
   return { ...message };
 }
+
+export function clearQueuedMessages(state: SessionStoreState): string[] {
+  const ids = state.snapshot.queue.map((message) => message.id);
+  if (ids.length === 0) {
+    return [];
+  }
+  state.snapshot.queue = [];
+  state.snapshot.session.lastActivityAt = now();
+  state.queueChanged = true;
+  state.sessionChanged = true;
+  return ids;
+}

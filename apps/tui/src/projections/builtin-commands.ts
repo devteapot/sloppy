@@ -61,9 +61,14 @@ export const BUILTIN_COMMAND_SPECS: BuiltinCommandSpec[] = [
   {
     name: "clear",
     aliases: ["new"],
-    hiddenAliases: ["queue-clear", "discard-queue"],
-    description: "Discard the queued message buffer",
+    description: "Clear the composer input",
     parse: () => ({ type: "clear" }),
+  },
+  {
+    name: "queue-clear",
+    aliases: ["discard-queue"],
+    description: "Discard all queued messages",
+    parse: () => ({ type: "queue_clear" }),
   },
   routeSpec("chat", "Open the chat route"),
   {
@@ -133,8 +138,7 @@ export const BUILTIN_COMMAND_SPECS: BuiltinCommandSpec[] = [
   {
     name: "goal",
     signature: "<objective>|pause|resume|complete|clear [--token-budget n]",
-    description: "Manage the persistent session goal compatibility command",
-    discoverable: false,
+    description: "Manage the persistent session goal",
     parse: parseGoalCommand,
   },
   {
@@ -160,6 +164,7 @@ export const BUILTIN_COMMAND_SPECS: BuiltinCommandSpec[] = [
     aliases: ["secret-profile"],
     signature: "<provider> <model>",
     description: "Deferred: masked profile entry is not available in the inline TUI",
+    discoverable: false,
     parse: (args, input) => parseProfileCommand(args, input, true),
   },
   {

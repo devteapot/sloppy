@@ -87,7 +87,9 @@ export class AppUi {
         return { consume: true };
       }
       if (matchesKey(data, "shift+tab")) {
-        this.cycleMode();
+        this.setApprovalMode("toggle").catch((error: unknown) => {
+          this.setNotice(error instanceof Error ? error.message : String(error));
+        });
         return { consume: true };
       }
       if (matchesKey(data, "ctrl+o")) {
@@ -196,6 +198,17 @@ export class AppUi {
       this.setNotice("Composer cleared.");
       return;
     }
+    if (command.type === "queue_clear") {
+      const result = await this.client.clearQueuedMessages();
+      const cancelled =
+        result.data && typeof result.data === "object" && Array.isArray((result.data as { cancelled?: unknown }).cancelled)
+          ? ((result.data as { cancelled: string[] }).cancelled?.length ?? 0)
+          : 0;
+      this.setNotice(
+        cancelled > 0 ? `Discarded ${cancelled} queued message${cancelled === 1 ? "" : "s"}.` : "Queue is empty.",
+      );
+      return;
+    }
     if (command.type === "help") {
       this.showRoute("help");
       return;
@@ -238,13 +251,28 @@ export class AppUi {
     }
     if (command.type === "invoke" || command.type === "plugin_action") {
       if (command.type === "plugin_action") {
-        await this.client.invokePlugin(command.pluginId, command.command, command.params);
+        const result = await this.client.invokePlugin(
+          command.pluginId,
+          command.command,
+          command.params,
+        );
+        this.setNotice(
+          result.status === "ok"
+            ? `${command.label} ok`
+            : `${command.label} failed${result.error?.message ? `: ${result.error.message}` : ""}`,
+        );
       } else {
-        await this.client.invokeInspect(
+        const result = await this.client.invokeInspect(
           command.path,
           command.action,
           command.params,
           command.targetId,
+        );
+        this.showRoute("inspect");
+        this.setNotice(
+          result.status === "ok"
+            ? `Invoked ${command.action} on ${command.path}`
+            : `Invoke failed${result.error?.message ? `: ${result.error.message}` : ""}`,
         );
       }
       return;
@@ -340,14 +368,19 @@ export class AppUi {
         objective: command.objective,
         tokenBudget: command.tokenBudget,
       });
+      this.setNotice(`Goal created: ${command.objective}`);
     } else if (command.action === "pause") {
       await this.client.pauseGoal(command.message);
+      this.setNotice("Goal paused.");
     } else if (command.action === "resume") {
       await this.client.resumeGoal(command.message);
+      this.setNotice("Goal resumed.");
     } else if (command.action === "complete") {
       await this.client.completeGoal(command.message);
+      this.setNotice("Goal complete.");
     } else if (command.action === "clear") {
       await this.client.clearGoal();
+      this.setNotice("Goal cleared.");
     }
   }
 
@@ -356,18 +389,48 @@ export class AppUi {
   ): Promise<void> {
     if (command.action === "refresh") {
       await this.client.queryInspect("/session", 1, "session-proxy:meta-runtime");
-    } else if (command.action === "export") {
-      await this.client.invokeInspect(
+      this.showRoute("inspect");
+      this.setNotice("Queried meta-runtime /session.");
+      return;
+    }
+    if (command.action === "export") {
+      const result = await this.client.invokeInspect(
         "/session",
         "export_bundle",
         {},
         "session-proxy:meta-runtime",
       );
-    } else if (command.proposalId) {
+      this.showRoute("inspect");
+      this.setNotice(
+        result.status === "ok"
+          ? "Exported meta-runtime bundle."
+          : `Export failed${result.error?.message ? `: ${result.error.message}` : ""}`,
+      );
+      return;
+    }
+    if (command.action === "inspect") {
+      const path = command.proposalId ? `/proposals/${command.proposalId}` : "/proposals";
+      await this.client.queryInspect(path, 2, "session-proxy:meta-runtime");
+      this.showRoute("inspect");
+      this.setNotice(`Queried meta-runtime ${path}.`);
+      return;
+    }
+    if (command.proposalId) {
       const path = `/proposals/${command.proposalId}`;
-      const action =
-        command.action === "inspect" ? "inspect_proposal" : `${command.action}_proposal`;
-      await this.client.invokeInspect(path, action, {}, "session-proxy:meta-runtime");
+      const action = `${command.action}_proposal`;
+      const result = await this.client.invokeInspect(
+        path,
+        action,
+        {},
+        "session-proxy:meta-runtime",
+      );
+      this.showRoute("inspect");
+      this.setNotice(
+        result.status === "ok"
+          ? `${command.action} ${command.proposalId}`
+          : `${command.action} failed${result.error?.message ? `: ${result.error.message}` : ""}`,
+      );
+      return;
     }
     this.showRoute("runtime");
   }
@@ -448,16 +511,6 @@ export class AppUi {
     this.routeOverlay = null;
     this.routeOverlayComponent = null;
     this.route = "chat";
-  }
-
-  private cycleMode(): void {
-    const modes: InteractionMode[] = ["default", "plan"];
-    const next = modes[(modes.indexOf(this.mode) + 1) % modes.length] ?? "default";
-    this.mode = next;
-    this.editor.setModeLabel(this.mode);
-    if (this.snapshot) {
-      this.statusLine.update(this.snapshot, this.mode);
-    }
   }
 
   private async setApprovalMode(mode: ApprovalMode | "show" | "toggle"): Promise<void> {

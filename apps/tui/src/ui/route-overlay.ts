@@ -133,10 +133,11 @@ function renderHelp(snapshot: SessionViewSnapshot): string {
     .join("\n\n");
   return [
     "Keys",
-    "  Ctrl+K  command palette",
-    "  Ctrl+O  expand/collapse Thinking output",
-    "  Esc     close overlay, clear slash draft, or cancel active turn",
-    "  Ctrl+C  exit",
+    "  Ctrl+K     command palette",
+    "  Shift+Tab  toggle approval mode (normal/auto)",
+    "  Ctrl+O     expand/collapse Thinking output",
+    "  Esc        close overlay, clear slash draft, or cancel active turn",
+    "  Ctrl+C     exit",
     "",
     "Slash commands",
     commands,
