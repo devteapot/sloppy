@@ -783,6 +783,7 @@ describe("MetaRuntimeProvider — bundles and registry", () => {
         filesystem: { enabled: false },
         memory: { enabled: false },
         skills: { enabled: false },
+        "inference-engines": { enabled: false },
         "meta-runtime": { enabled: true },
       },
     });

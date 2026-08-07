@@ -261,7 +261,33 @@ const sessionAgentLlmProfileSchema = z
   })
   .strict();
 
-export const llmProfileSchema = z.union([sessionAgentLlmProfileSchema, nativeLlmProfileSchema]);
+export const engineProfileTransportSchema = z
+  .object({
+    type: z.literal("unix"),
+    path: z.string().trim().min(1),
+  })
+  .strict();
+
+export const engineDialectSchema = z.enum(["dsml"]);
+
+const engineLlmProfileSchema = z
+  .object({
+    kind: z.literal("engine"),
+    id: z.string().min(1),
+    label: z.string().trim().min(1).optional(),
+    engine: z.string().trim().min(1),
+    model: z.string().trim().min(1),
+    dialect: engineDialectSchema,
+    transport: engineProfileTransportSchema,
+    contextWindowTokens: z.number().int().min(1).optional(),
+  })
+  .strict();
+
+export const llmProfileSchema = z.union([
+  sessionAgentLlmProfileSchema,
+  engineLlmProfileSchema,
+  nativeLlmProfileSchema,
+]);
 
 const acpAuthMethodPreferenceSchema = z
   .object({
@@ -578,6 +604,14 @@ const a2aPluginConfigSchema = z
     agents: {},
   });
 
+const inferenceEnginesPluginConfigSchema = z
+  .object({
+    enabled: z.boolean().default(true),
+  })
+  .default({
+    enabled: true,
+  });
+
 const pluginsConfigSchema = z.preprocess(
   (value) => value ?? {},
   z.object({
@@ -601,6 +635,7 @@ const pluginsConfigSchema = z.preprocess(
     mcp: mcpPluginConfigSchema,
     workspaces: workspacesPluginConfigSchema,
     a2a: a2aPluginConfigSchema,
+    "inference-engines": inferenceEnginesPluginConfigSchema,
   }),
 );
 
@@ -763,7 +798,24 @@ export type LlmSessionAgentProfileConfig = {
   thinking?: LlmThinkingConfigInput;
 };
 
-export type AnyLlmProfileConfig = LlmProfileConfig | LlmSessionAgentProfileConfig;
+export type EngineProfileTransport = z.infer<typeof engineProfileTransportSchema>;
+export type EngineDialect = z.infer<typeof engineDialectSchema>;
+
+export type EngineLlmProfileConfig = {
+  kind: "engine";
+  id: string;
+  label?: string;
+  engine: string;
+  model: string;
+  dialect: EngineDialect;
+  transport: EngineProfileTransport;
+  contextWindowTokens?: number;
+};
+
+export type AnyLlmProfileConfig =
+  | LlmProfileConfig
+  | LlmSessionAgentProfileConfig
+  | EngineLlmProfileConfig;
 
 export type LlmEndpointModelConfig = {
   label?: string;

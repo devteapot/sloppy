@@ -93,14 +93,14 @@ export function parsePositiveInteger(raw: string | undefined): number | undefine
 export function parseProfileKind(
   raw: string | undefined,
   adapterId: string | undefined,
-): "native" | "session-agent" | undefined {
+): "native" | "session-agent" | "engine" | undefined {
   if (!raw) {
     return adapterId ? "session-agent" : undefined;
   }
-  if (raw === "native" || raw === "session-agent") {
+  if (raw === "native" || raw === "session-agent" || raw === "engine") {
     return raw;
   }
-  throw new Error("profile kind must be native or session-agent.");
+  throw new Error("profile kind must be native, session-agent, or engine.");
 }
 
 export function parseThinkingEnabled(parsed: {

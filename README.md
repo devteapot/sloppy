@@ -55,6 +55,9 @@ Current checked-in implementation includes:
   - `mcp`
   - `workspaces`
   - `a2a`
+  - `inference-engines`
+- engine-native Unix NDJSON profile support for DS4-compatible local engines,
+  with Sloppy-owned DSML tool rendering/parsing and an operator status mirror
 - fixed observation tools:
   - `query_state`
   - `focus_state`
@@ -144,6 +147,12 @@ SLOP providers
 ```
 
 The important detail is that provider-native tool calling is only the LLM adapter layer.
+
+Future local inference work is tracked separately in
+`docs/future/engine-native-backends.md`. That design keeps hosted/API adapters
+supported while adding an engine-native backend family for stateful local
+engines such as DS4, llama.cpp, vLLM, MLX/oMLX, and SGLang. The runtime already
+ships a first Unix NDJSON/DSML slice behind `llm.profiles[].kind: engine`.
 
 The model-facing and dynamic provider integration model is SLOP:
 
@@ -727,6 +736,24 @@ llm:
       model: local/test-model
 ```
 
+Engine-native profiles use `kind: engine` and currently connect to an already
+running DS4-compatible Unix NDJSON endpoint:
+
+```yaml
+llm:
+  defaultProfileId: ds4-local
+  profiles:
+    - kind: engine
+      id: ds4-local
+      label: DS4 Local
+      engine: ds4
+      model: deepseek-v4-flash
+      dialect: dsml
+      transport:
+        type: unix
+        path: /tmp/ds4-engine.sock
+```
+
 A workspace layer can select a home-defined endpoint without redefining it:
 
 ```yaml
@@ -766,7 +793,7 @@ Profiles can still include `reasoningEffort` (`none`, `minimal`, `low`,
 that expose OpenAI-style reasoning controls. Prefer protocol-specific
 `thinking` blocks for new config.
 
-First-party plugins default to the lean core: `apps`, `terminal`, `filesystem`, and `autonomy` (approval-mode product surface). Plugins can also contribute typed runtime services, deliberate SLOP provider/session projections, extension events, client-agnostic commands and presentation contributions, policy rules, audit metadata, doctor checks, startup subprocess probes, and supervisor summaries. Other provider/session plugins (`persistent-goal`, `plan-mode`, `audit`, `memory`, `skills`, `web`, `browser`, `cron`, `messaging`, `vision`, `delegation`, `meta-runtime`, `spec`, `mcp`, `workspaces`, `a2a`) are opt-in. Enable and configure them in `.sloppy/config.yaml`:
+First-party plugins default to the lean core: `apps`, `terminal`, `filesystem`, `autonomy` (approval-mode product surface), and `inference-engines` (engine status mirror). Plugins can also contribute typed runtime services, deliberate SLOP provider/session projections, extension events, client-agnostic commands and presentation contributions, policy rules, audit metadata, doctor checks, startup subprocess probes, and supervisor summaries. Other provider/session plugins (`persistent-goal`, `plan-mode`, `audit`, `memory`, `skills`, `web`, `browser`, `cron`, `messaging`, `vision`, `delegation`, `meta-runtime`, `spec`, `mcp`, `workspaces`, `a2a`) are opt-in. Enable and configure them in `.sloppy/config.yaml`:
 
 ```yaml
 plugins:

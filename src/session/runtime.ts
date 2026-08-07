@@ -2,6 +2,7 @@ import type { ResultMessage, SlopNode } from "@slop-ai/consumer/browser";
 
 import { createDefaultConfig } from "../config/load";
 import {
+  engineDialectSchema,
   llmReasoningEffortSchema,
   llmThinkingDisplaySchema,
   type SloppyConfig,
@@ -457,6 +458,54 @@ export class SessionRuntime {
     const kind = parseProfileKind(params.kind);
     const profileId = typeof params.profile_id === "string" ? params.profile_id : undefined;
     const label = typeof params.label === "string" ? params.label : undefined;
+    const makeDefault = typeof params.make_default === "boolean" ? params.make_default : undefined;
+
+    if (kind === "engine") {
+      const engine = typeof params.engine === "string" ? params.engine.trim() : "";
+      const model = typeof params.model === "string" ? params.model.trim() : "";
+      const dialect = engineDialectSchema.parse(String(params.dialect ?? "dsml").trim());
+      const transportType =
+        typeof params.transport_type === "string"
+          ? params.transport_type.trim()
+          : typeof params.transportType === "string"
+            ? params.transportType.trim()
+            : "unix";
+      if (transportType !== "unix") {
+        throw new Error(`Unsupported engine transport type: ${transportType}`);
+      }
+      const transportPath =
+        typeof params.transport_path === "string"
+          ? params.transport_path.trim()
+          : typeof params.transportPath === "string"
+            ? params.transportPath.trim()
+            : "";
+      if (!engine || !model || !transportPath) {
+        throw new Error("Engine profiles require engine, model, and transport_path.");
+      }
+      const contextWindowTokens =
+        typeof params.context_window_tokens === "number"
+          ? params.context_window_tokens
+          : typeof params.contextWindowTokens === "number"
+            ? params.contextWindowTokens
+            : undefined;
+      await this.llmProfileManager.saveProfile({
+        kind: "engine",
+        profileId,
+        label,
+        engine,
+        model,
+        dialect,
+        transport: {
+          type: "unix",
+          path: transportPath,
+        },
+        contextWindowTokens,
+        makeDefault,
+      });
+      await this.refreshLlmState();
+      return { status: "ok" };
+    }
+
     const endpointId =
       typeof params.endpoint_id === "string"
         ? params.endpoint_id
@@ -489,7 +538,6 @@ export class SessionRuntime {
           ? params.adapterId
           : undefined;
     const apiKey = typeof params.api_key === "string" ? params.api_key : undefined;
-    const makeDefault = typeof params.make_default === "boolean" ? params.make_default : undefined;
 
     await this.llmProfileManager.saveProfile({
       profileId,

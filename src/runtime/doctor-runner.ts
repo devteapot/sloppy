@@ -199,7 +199,11 @@ async function checkLlmProfile(
     [
       profile.isDefault ? "*" : "-",
       profile.id,
-      `${profile.endpointId ?? profile.adapterId ?? profile.kind}/${profile.model}`,
+      `${
+        profile.kind === "engine"
+          ? `engine:${profile.engine}`
+          : (profile.endpointId ?? profile.adapterId ?? profile.kind)
+      }/${profile.model}`,
       `origin=${profile.origin}`,
       `source=${profile.keySource}`,
       `ready=${profile.ready}`,

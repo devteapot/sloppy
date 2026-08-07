@@ -2,6 +2,9 @@ import type { LlmProfile, SessionViewSnapshot } from "../backend/slop-types";
 import type { PaletteCommand } from "./palette-items";
 
 function profileRoute(profile: LlmProfile): string {
+  if (profile.kind === "engine") {
+    return `engine:${profile.engine ?? "local"}`;
+  }
   return profile.endpointId ?? profile.adapterId ?? profile.kind;
 }
 

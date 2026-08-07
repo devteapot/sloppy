@@ -160,7 +160,10 @@ function buildActivityItem(item: ActivityItem): ItemDescriptor {
 }
 
 function buildLlmProfileItem(profile: LlmProfileSnapshot): ItemDescriptor {
-  const summaryPrefix = profile.endpointId ?? profile.adapterId ?? profile.kind;
+  const summaryPrefix =
+    profile.kind === "engine"
+      ? `engine:${profile.engine ?? "local"}`
+      : (profile.endpointId ?? profile.adapterId ?? profile.kind);
   return {
     id: profile.id,
     props: {
@@ -168,6 +171,10 @@ function buildLlmProfileItem(profile: LlmProfileSnapshot): ItemDescriptor {
       label: profile.label,
       endpoint_id: profile.endpointId,
       protocol: profile.protocol,
+      engine: profile.engine,
+      dialect: profile.dialect,
+      transport_type: profile.transport?.type,
+      transport_path: profile.transport?.path,
       model: profile.model,
       reasoning_effort: profile.reasoningEffort,
       thinking_enabled: profile.thinkingEnabled,
@@ -435,15 +442,31 @@ export class AgentSessionProvider {
             },
             kind: {
               type: "string",
-              description: "Profile kind: native or session-agent.",
+              description: "Profile kind: native, session-agent, or engine.",
             },
             endpoint_id: {
               type: "string",
               description: "Endpoint id for native LLM profiles.",
             },
+            engine: {
+              type: "string",
+              description: "Engine id for engine-native profiles, for example ds4.",
+            },
             model: {
               type: "string",
-              description: "Optional model override for the endpoint.",
+              description: "Optional model override for the endpoint or engine.",
+            },
+            dialect: {
+              type: "string",
+              description: "Engine tool dialect, initially dsml.",
+            },
+            transport_type: {
+              type: "string",
+              description: "Engine transport type, initially unix.",
+            },
+            transport_path: {
+              type: "string",
+              description: "Unix socket path for engine profiles.",
             },
             reasoning_effort: {
               type: "string",
@@ -460,6 +483,10 @@ export class AgentSessionProvider {
             adapter_id: {
               type: "string",
               description: "Optional adapter id for session-agent profiles.",
+            },
+            context_window_tokens: {
+              type: "number",
+              description: "Optional model context window token count for engine profiles.",
             },
             api_key: {
               type: "string",

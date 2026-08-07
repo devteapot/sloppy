@@ -3,6 +3,9 @@ import { writeHomeLlmConfig } from "../config/persist";
 import {
   type AnyLlmProfileConfig,
   DEFAULT_LLM_REQUEST_POLICY,
+  type EngineDialect,
+  type EngineLlmProfileConfig,
+  type EngineProfileTransport,
   isSensitiveLlmHeaderName,
   type LlmConfig,
   type LlmEndpointConfig,
@@ -31,6 +34,7 @@ import {
   type CredentialStoreStatus,
   createCredentialStore,
 } from "./credential-store";
+import { createEngineNativeBackend } from "./engine/backend";
 import {
   createLlmAdapter,
   resolveEnforcedMaxOutputTokens,
@@ -44,7 +48,7 @@ const DEFAULT_CONFIG = createDefaultConfig();
 
 export type { LlmKeySource } from "./credential-resolver";
 export type LlmProfileOrigin = "managed" | "environment" | "fallback";
-export type LlmProfileKind = "native" | "session-agent";
+export type LlmProfileKind = "native" | "session-agent" | "engine";
 
 type ResolvedProfile = AnyLlmProfileConfig & {
   origin: LlmProfileOrigin;
@@ -57,6 +61,9 @@ export type LlmProfileState = {
   label?: string;
   endpointId?: string;
   protocol?: string;
+  engine?: string;
+  dialect?: EngineDialect;
+  transport?: EngineProfileTransport;
   model: string;
   reasoningEffort?: LlmReasoningEffort;
   adapterId?: string;
@@ -246,11 +253,15 @@ export type SaveProfileInput = {
   kind?: LlmProfileKind;
   label?: string;
   endpointId?: string;
+  engine?: string;
+  dialect?: EngineDialect;
+  transport?: EngineProfileTransport;
   model?: string;
   reasoningEffort?: LlmReasoningEffort;
   thinkingEnabled?: boolean;
   thinkingDisplay?: LlmThinkingDisplay;
   adapterId?: string;
+  contextWindowTokens?: number;
   apiKey?: string;
   makeDefault?: boolean;
 };
@@ -711,6 +722,41 @@ export class LlmProfileManager {
         `LLM profile '${targetProfile.id}' is a session-agent profile and cannot be used by the native LLM adapter factory.`,
       );
     }
+    if (targetProfile.kind === "engine") {
+      if (!targetProfile.ready) {
+        throw new LlmConfigurationError(targetProfile.invalidReason ?? state.message);
+      }
+      const managedProfile = config.llm.profiles.find(
+        (profile): profile is EngineLlmProfileConfig =>
+          profile.kind === "engine" && profile.id === targetProfile.id,
+      );
+      if (!managedProfile) {
+        throw new LlmConfigurationError(
+          `LLM profile '${targetProfile.id}' is not a managed engine profile.`,
+        );
+      }
+      const model = modelOverride ?? targetProfile.model;
+      const fingerprint = JSON.stringify({
+        profile: {
+          ...managedProfile,
+          model,
+        },
+      });
+      const cacheKey = `${targetProfile.id}::${modelOverride ?? ""}`;
+      this.assertStableAdapterSnapshot(config, readToken);
+      const cached = this.adapterCache.get(cacheKey);
+      if (cached?.fingerprint === fingerprint) {
+        return cached.adapter;
+      }
+      const adapter = createEngineNativeBackend({
+        profile: {
+          ...managedProfile,
+          model,
+        },
+      });
+      this.adapterCache.set(cacheKey, { fingerprint, adapter });
+      return adapter;
+    }
     if (!targetProfile.ready) {
       throw new LlmConfigurationError(targetProfile.invalidReason ?? state.message);
     }
@@ -831,15 +877,79 @@ export class LlmProfileManager {
       ? this.config.llm.profiles.find((profile) => profile.id === input.profileId)
       : undefined;
     const kind =
-      input.kind ?? existingProfile?.kind ?? (input.adapterId ? "session-agent" : "native");
+      input.kind ??
+      existingProfile?.kind ??
+      (input.engine
+        ? "engine"
+        : input.adapterId
+          ? "session-agent"
+          : "native");
     const model = trimOptional(input.model) ?? existingProfile?.model ?? "default";
     const profileId =
       existingProfile?.id ??
       buildProfileId({
         label: input.label,
-        endpointId: input.endpointId,
+        endpointId:
+          kind === "engine"
+            ? `engine-${trimOptional(input.engine) ?? (existingProfile?.kind === "engine" ? existingProfile.engine : "local")}`
+            : input.endpointId,
         model,
       });
+
+    if (kind === "engine") {
+      const engine =
+        trimOptional(input.engine) ??
+        (existingProfile?.kind === "engine" ? existingProfile.engine : undefined);
+      const dialect =
+        input.dialect ?? (existingProfile?.kind === "engine" ? existingProfile.dialect : "dsml");
+      const transport =
+        input.transport ??
+        (existingProfile?.kind === "engine" ? existingProfile.transport : undefined);
+      if (!engine || !transport) {
+        throw new Error("Engine profiles require engine and transport.");
+      }
+      const profile: EngineLlmProfileConfig = {
+        kind: "engine",
+        id: profileId,
+        label: trimOptional(input.label) ?? existingProfile?.label,
+        engine,
+        model: model.trim(),
+        dialect,
+        transport,
+        contextWindowTokens:
+          input.contextWindowTokens ??
+          (existingProfile?.kind === "engine" ? existingProfile.contextWindowTokens : undefined),
+      };
+
+      const finishMutation = this.profileBindingRegistry.beginMutation(
+        "save",
+        profile.id,
+        this.profileRevision,
+      );
+      const previousLlmConfig = JSON.stringify(this.config.llm);
+      let profileConfigChanged = false;
+      try {
+        const nextProfiles = [...this.config.llm.profiles];
+        const existingIndex = nextProfiles.findIndex((candidate) => candidate.id === profile.id);
+        if (existingIndex === -1) {
+          nextProfiles.push(profile);
+        } else {
+          nextProfiles[existingIndex] = profile;
+        }
+
+        const nextDefaultProfileId =
+          input.makeDefault || nextProfiles.length === 1
+            ? profile.id
+            : (this.config.llm.defaultProfileId ?? nextProfiles[0]?.id);
+
+        await this.credentialStore.delete(profile.id);
+        await this.persistProfiles(nextProfiles, nextDefaultProfileId);
+        profileConfigChanged = JSON.stringify(this.config.llm) !== previousLlmConfig;
+        return this.getState();
+      } finally {
+        this.profileRevision = finishMutation(profileConfigChanged);
+      }
+    }
 
     const endpointId =
       trimOptional(input.endpointId) ??
@@ -1021,6 +1131,9 @@ export class LlmProfileManager {
     if (profile.kind === "session-agent") {
       return this.resolveSessionAgentProfileState(profile, config);
     }
+    if (profile.kind === "engine") {
+      return this.resolveEngineProfileState(profile, config);
+    }
 
     const endpoint = config.llm.endpoints[profile.endpointId];
     if (!endpoint) {
@@ -1098,6 +1211,38 @@ export class LlmProfileManager {
     } satisfies LlmProfileState;
   }
 
+  private resolveEngineProfileState(
+    profile: ResolvedProfile,
+    config: SloppyConfig,
+  ): LlmProfileState {
+    const engineProfile = profile as EngineLlmProfileConfig & ResolvedProfile;
+    const invalidReason =
+      engineProfile.transport.type !== "unix"
+        ? `Engine profile '${engineProfile.id}' uses unsupported transport '${engineProfile.transport.type}'.`
+        : engineProfile.dialect !== "dsml"
+          ? `Engine profile '${engineProfile.id}' uses unsupported dialect '${engineProfile.dialect}'.`
+          : undefined;
+    return {
+      ...engineProfile,
+      protocol: "engine",
+      endpointId: `engine:${engineProfile.engine}`,
+      isDefault: false,
+      hasKey: false,
+      keySource: "not_required",
+      ready: invalidReason === undefined,
+      invalidReason,
+      canDeleteProfile: profile.origin === "managed",
+      canDeleteApiKey: false,
+      contextWindowTokens: engineProfile.contextWindowTokens,
+      ownsToolLoop: false,
+      thinking: resolveEffectiveThinkingConfig({
+        protocol: "engine",
+        model: engineProfile.model,
+        global: config.llm.thinking,
+      }),
+    } satisfies LlmProfileState;
+  }
+
   private resolveMissingEndpointProfileState(
     profile: ResolvedProfile & { kind: "native" },
     config: LlmConfig,
@@ -1167,6 +1312,7 @@ export class LlmProfileManager {
       | "kind"
       | "endpointId"
       | "protocol"
+      | "engine"
       | "model"
       | "authEnv"
       | "ready"
@@ -1184,6 +1330,9 @@ export class LlmProfileManager {
     if (profile.ready) {
       if (profile.kind === "session-agent") {
         return `Ready to chat with session-agent profile ${profile.model}.`;
+      }
+      if (profile.kind === "engine") {
+        return `Ready to chat with engine:${profile.engine ?? "local"} ${profile.model}.`;
       }
       if (profile.keySource === "not_required") {
         return `Ready to chat with ${profile.endpointId} ${profile.model}.`;

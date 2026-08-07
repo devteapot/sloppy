@@ -61,7 +61,7 @@ function normalizeLlmConfig(config: RawSloppyConfig["llm"]): LlmConfig {
     }
   }
   const profiles = config.profiles.map((profile): AnyLlmProfileConfig => {
-    if (profile.kind === "session-agent") return profile;
+    if (profile.kind === "session-agent" || profile.kind === "engine") return profile;
     return {
       ...profile,
       model: profile.model ?? getDefaultEndpointModel(profile.endpointId) ?? profile.model,

@@ -12,6 +12,7 @@ import { CronProvider } from "./cron/provider";
 import { DelegationProvider } from "./delegation/provider";
 import { attachSubAgentRunnerFactory } from "./delegation/runtime/runner-factory";
 import { FilesystemProvider } from "./filesystem/provider";
+import { InferenceEnginesProvider } from "./inference-engines/provider";
 import {
   type FirstPartyPluginMetadata,
   firstPartyPluginMetadata,
@@ -429,6 +430,28 @@ export const FIRST_PARTY_PLUGINS: FirstPartyPluginDescriptor[] = [
               "A2A interoperability is exposed through the a2a provider as SLOP state.",
               "Use /agents to inspect remote Agent Cards and declared skills before sending messages.",
               "Use A2A for external opaque-agent collaboration; prefer SLOP/meta-runtime routes for internal agent topology.",
+            ].join("\n"),
+        }),
+      ];
+    },
+  },
+  {
+    ...firstPartyPluginMetadata("inference-engines"),
+    createProviders: (config) => {
+      const provider = new InferenceEnginesProvider({
+        profiles: config.llm.profiles.filter((profile) => profile.kind === "engine"),
+      });
+      return [
+        registeredProvider({
+          id: "inference-engines",
+          name: "Inference Engines",
+          transport: new InProcessTransport(provider.server),
+          transportLabel: "in-process",
+          stop: () => provider.stop(),
+          systemPromptFragment: () =>
+            [
+              "Inference engine status is exposed through the inference-engines provider.",
+              "Use it for operational visibility only. Model generation itself is selected by the active LLM profile, not by invoking provider actions.",
             ].join("\n"),
         }),
       ];
