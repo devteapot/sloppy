@@ -117,12 +117,32 @@ export function historyToAgentMessages(history: ConversationHistory): AgentMessa
 export function injectSlopStateMessages(
   messages: AgentMessage[],
   stateContext: string,
+  trailImages?: ReadonlyArray<{
+    caption: string;
+    image: { type: "image"; mediaType: string; data: string };
+  }>,
 ): AgentMessage[] {
+  const content: string | Array<TextContent | ImageContent> =
+    trailImages && trailImages.length > 0
+      ? [
+          { type: "text", text: stateContext },
+          ...trailImages.flatMap(
+            (trailImage): Array<TextContent | ImageContent> => [
+              { type: "text", text: trailImage.caption },
+              {
+                type: "image",
+                data: trailImage.image.data,
+                mimeType: trailImage.image.mediaType,
+              },
+            ],
+          ),
+        ]
+      : stateContext;
   return [
     ...messages,
     {
       role: "user",
-      content: stateContext,
+      content,
       timestamp: Date.now(),
     },
   ];

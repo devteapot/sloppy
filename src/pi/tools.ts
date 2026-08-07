@@ -181,6 +181,7 @@ async function executeViaSloppy(
       host.transformInvoke,
       host.roleId,
       effectiveSignal,
+      host.imageRegistry,
     );
   } catch (error) {
     // pi-agent-core swallows tool exceptions as error results and would otherwise

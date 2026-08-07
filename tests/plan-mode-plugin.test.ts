@@ -25,6 +25,24 @@ function createContext(): { ctx: PluginRuntimeContext; store: SessionStore } {
     queryProvider: async () => {
       throw new Error("query unused");
     },
+    transientState: {
+      read: () => undefined,
+      replace: () => undefined,
+      update: () => undefined,
+      clear: () => undefined,
+    },
+    approvals: {
+      request: () => {
+        throw new Error("approvals unused");
+      },
+      cancel: () => false,
+    },
+    turns: {
+      submit: () => {
+        throw new Error("turns unused");
+      },
+      drainQueue: () => {},
+    },
     startTurn: () => {
       throw new Error("startTurn unused");
     },

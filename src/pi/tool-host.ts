@@ -1,5 +1,6 @@
 import type { SloppyConfig } from "../config/schema";
 import type { ProviderRuntimeHub } from "../core/hub";
+import type { ImageRegistry } from "../core/images";
 import type { AgentToolEvent, LocalRuntimeTool, RunLoopHooks } from "../core/loop/contracts";
 import type { RuntimeToolSet } from "../core/tools";
 
@@ -19,4 +20,5 @@ export type SloppyPiToolHost = {
   transformInvoke?: RunLoopHooks["transformInvoke"];
   roleId?: string;
   signal?: AbortSignal;
+  imageRegistry?: ImageRegistry;
 };

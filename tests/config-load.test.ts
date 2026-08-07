@@ -83,13 +83,14 @@ afterEach(async () => {
 });
 
 describe("loadConfig", () => {
-  test("default runtime enables apps, terminal, and filesystem plugins", () => {
+  test("default runtime enables apps, terminal, filesystem, and images plugins", () => {
     const config = createDefaultConfig(originalCwd);
     expect(activeFirstPartyPlugins(config).map((plugin) => plugin.id)).toEqual([
       "autonomy",
       "apps",
       "terminal",
       "filesystem",
+      "images",
     ]);
     expect(config.plugins["persistent-goal"].enabled).toBe(false);
     expect(config.plugins["plan-mode"].enabled).toBe(false);
