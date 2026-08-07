@@ -80,6 +80,9 @@ Implemented:
 - dormant supervised sessions backed by snapshots and restored lazily when
   selected
 - route overlays for setup, approvals, tasks, apps, inspect, runtime, and help
+- `/setup` opens an interactive profile SelectList (set default, delete
+  profile/key, reload) over the setup status overlay; slash aliases
+  `/default`, `/delete-profile`, and `/delete-key` call the same Session APIs
 - plugin notifications projected into the notice line
 - OSC 52 copy helper is available; direct copy binding is deferred to avoid
   stealing editor keys

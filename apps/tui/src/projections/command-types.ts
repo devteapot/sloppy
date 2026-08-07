@@ -71,6 +71,9 @@ export type LocalCommand =
       adapterId?: string;
       makeDefault: boolean;
     }
+  | { type: "profile_set_default"; profileId: string }
+  | { type: "profile_delete"; profileId: string }
+  | { type: "profile_delete_key"; profileId: string }
   | { type: "rejected"; reason: string }
   | { type: "queue_cancel"; target: string | number }
   | { type: "approval_resolve"; approvalId: string; resolution: "approve" | "reject" }

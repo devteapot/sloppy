@@ -17,6 +17,7 @@ import {
   readPluginNotificationValue,
 } from "../apps/tui/src/projections/plugin-notifications";
 import { detectInlineSecret } from "../apps/tui/src/projections/secret-detection";
+import { buildSetupPaletteCommands } from "../apps/tui/src/projections/setup-palette";
 import { buildSlashEntries, matchSlashEntries } from "../apps/tui/src/projections/slash-catalog";
 import { CustomEditor } from "../apps/tui/src/ui/custom-editor";
 import { singleLineText } from "../apps/tui/src/ui/render-safety";
@@ -704,5 +705,79 @@ describe("TUI client contribution mapping", () => {
         message: "Goal complete: Ship the typed client",
       },
     ]);
+  });
+
+  test("parses profile management slash commands used by /setup", () => {
+    expect(parseLocalCommand("/default codex-native")).toEqual({
+      type: "profile_set_default",
+      profileId: "codex-native",
+    });
+    expect(parseLocalCommand("/delete-profile stale")).toEqual({
+      type: "profile_delete",
+      profileId: "stale",
+    });
+    expect(parseLocalCommand("/delete-key anthropic")).toEqual({
+      type: "profile_delete_key",
+      profileId: "anthropic",
+    });
+    expect(parseLocalCommand("/default")?.type).toBe("rejected");
+    expect(buildSlashEntries().find((entry) => entry.name === "default")).toBeTruthy();
+    expect(buildSlashEntries().find((entry) => entry.name === "delete-profile")).toBeTruthy();
+    expect(buildSlashEntries().find((entry) => entry.name === "delete-key")).toBeTruthy();
+  });
+
+  test("setup palette exposes use/delete actions from the LLM snapshot", () => {
+    const snapshot = {
+      ...EMPTY_SESSION_VIEW,
+      llm: {
+        ...EMPTY_SESSION_VIEW.llm,
+        status: "ready" as const,
+        message: "Ready.",
+        profiles: [
+          {
+            id: "codex-native",
+            kind: "native",
+            endpointId: "openai-codex",
+            model: "gpt-5.6-luna",
+            origin: "managed",
+            isDefault: true,
+            hasKey: true,
+            keySource: "external_auth",
+            ready: true,
+            managed: true,
+            canDeleteProfile: true,
+            canDeleteApiKey: false,
+          },
+          {
+            id: "anthropic",
+            kind: "native",
+            endpointId: "anthropic",
+            model: "claude-sonnet-4-6",
+            origin: "managed",
+            isDefault: false,
+            hasKey: true,
+            keySource: "secure_store",
+            ready: true,
+            managed: true,
+            canDeleteProfile: true,
+            canDeleteApiKey: true,
+          },
+        ],
+      },
+    };
+
+    const commands = buildSetupPaletteCommands(snapshot);
+    expect(commands.map((item) => item.id)).toContain("setup:anthropic:default");
+    expect(commands.map((item) => item.id)).toContain("setup:codex-native:active");
+    expect(commands.map((item) => item.id)).toContain("setup:anthropic:delete-key");
+    expect(commands.find((item) => item.id === "setup:anthropic:default")?.command).toEqual({
+      type: "profile_set_default",
+      profileId: "anthropic",
+    });
+
+    const overlay = routeOverlayText("setup", snapshot, null);
+    expect(overlay).toContain("LLM: ready");
+    expect(overlay).toContain("/default <profile-id>");
+    expect(overlay).toContain("auth=codex-cli");
   });
 });

@@ -66,7 +66,19 @@ export const BUILTIN_COMMAND_SPECS: BuiltinCommandSpec[] = [
     parse: () => ({ type: "clear" }),
   },
   routeSpec("chat", "Open the chat route"),
-  routeSpec("setup", "Manage LLM profiles and credentials"),
+  {
+    name: "setup",
+    description: "Manage LLM profiles and credentials",
+    parse: () => ({ type: "route", route: "setup" }),
+    palette: [
+      {
+        id: "route:setup",
+        label: "Open setup",
+        description: "Select, delete, or inspect LLM profiles",
+        command: { type: "route", route: "setup" },
+      },
+    ],
+  },
   routeSpec("approvals", "Review pending approvals"),
   routeSpec("tasks", "Inspect provider tasks"),
   routeSpec("apps", "List attached external providers"),
@@ -149,6 +161,27 @@ export const BUILTIN_COMMAND_SPECS: BuiltinCommandSpec[] = [
     signature: "<provider> <model>",
     description: "Deferred: masked profile entry is not available in the inline TUI",
     parse: (args, input) => parseProfileCommand(args, input, true),
+  },
+  {
+    name: "default",
+    aliases: ["use-profile", "select-profile"],
+    signature: "<profile-id>",
+    description: "Set the default LLM profile for this config",
+    parse: parseProfileIdCommand("profile_set_default", "default"),
+  },
+  {
+    name: "delete-profile",
+    aliases: ["remove-profile"],
+    signature: "<profile-id>",
+    description: "Delete a managed LLM profile",
+    parse: parseProfileIdCommand("profile_delete", "delete-profile"),
+  },
+  {
+    name: "delete-key",
+    aliases: ["delete-api-key", "remove-key"],
+    signature: "<profile-id>",
+    description: "Delete the stored API key for a managed profile",
+    parse: parseProfileIdCommand("profile_delete_key", "delete-key"),
   },
   {
     name: "queue-cancel",
@@ -351,6 +384,19 @@ function parseProfileCommand(args: string[], input: string, withSecret: boolean)
     makeDefault: !parsed.flags.has("no-default"),
   };
   return withSecret ? { type: "profile_secret", ...profile } : { type: "profile", ...profile };
+}
+
+function parseProfileIdCommand(
+  type: "profile_set_default" | "profile_delete" | "profile_delete_key",
+  usageName: string,
+): CommandParser {
+  return (args) => {
+    const profileId = args[0]?.trim();
+    if (!profileId) {
+      return { type: "rejected", reason: `Usage: /${usageName} <profile-id>` };
+    }
+    return { type, profileId };
+  };
 }
 
 function parseQueueCancelCommand(args: string[], input: string): LocalCommand {

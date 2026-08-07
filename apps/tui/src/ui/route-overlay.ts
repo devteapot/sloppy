@@ -53,15 +53,33 @@ function renderSetup(snapshot: SessionViewSnapshot): string {
         ? ` thinking=${profile.thinkingEffectiveEnabled ? "on" : "off"}/${singleLineText(profile.thinkingDisplay ?? "visible")}/${singleLineText(profile.thinkingEffort ?? "-")}`
         : "";
       const route = singleLineText(profile.endpointId ?? profile.adapterId ?? profile.kind);
-      return `${singleLineText(profile.id)}${profile.isDefault ? " *" : ""} ${route}/${singleLineText(profile.model)} ${profile.ready ? "ready" : "not ready"}${thinking}`;
+      const key =
+        profile.keySource === "external_auth"
+          ? " auth=codex-cli"
+          : profile.hasKey
+            ? ` key=${singleLineText(profile.keySource)}`
+            : " key=missing";
+      return `${singleLineText(profile.id)}${profile.isDefault ? " *" : ""} ${route}/${singleLineText(profile.model)} ${profile.ready ? "ready" : "not ready"}${key}${thinking}`;
     })
     .join("\n");
   return [
     `LLM: ${singleLineText(snapshot.llm.status)}`,
     line(snapshot.llm.message),
+    snapshot.llm.secureStoreStatus
+      ? `Secure store: ${singleLineText(snapshot.llm.secureStoreKind ?? "unknown")} (${singleLineText(snapshot.llm.secureStoreStatus)})`
+      : undefined,
     "",
     profiles || "No profiles.",
-  ].join("\n");
+    "",
+    "Actions (also in the setup picker)",
+    "  /default <profile-id>",
+    "  /delete-profile <profile-id>",
+    "  /delete-key <profile-id>",
+    "  /profile <provider> <model>",
+    "  Codex: authenticate with the Codex CLI (~/.codex/auth.json)",
+  ]
+    .filter((item): item is string => item !== undefined)
+    .join("\n");
 }
 
 function renderRuntime(

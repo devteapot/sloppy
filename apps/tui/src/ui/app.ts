@@ -19,6 +19,7 @@ import { parseLocalCommand, parsePluginSlashCommand } from "../projections/comma
 import type { LocalCommand, Verbosity } from "../projections/command-types";
 import { buildCommandPaletteCommands, type PaletteCommand } from "../projections/palette-items";
 import { evaluatePluginNotifications } from "../projections/plugin-notifications";
+import { buildSetupPaletteCommands } from "../projections/setup-palette";
 import { buildSlashEntries } from "../projections/slash-catalog";
 import { ChatLog } from "./chat-log";
 import { CommandPalette } from "./command-palette";
@@ -212,6 +213,10 @@ export class AppUi {
       return;
     }
     if (command.type === "route") {
+      if (command.route === "setup") {
+        this.showSetupManager();
+        return;
+      }
       this.showRoute(command.route);
       return;
     }
@@ -287,13 +292,33 @@ export class AppUi {
     }
     if (command.type === "profile") {
       await this.client.saveProfile(command);
+      this.setNotice(`Saved profile ${command.profileId ?? command.endpointId}.`);
+      this.showSetupManager();
+      return;
+    }
+    if (command.type === "profile_set_default") {
+      await this.client.setDefaultProfile(command.profileId);
+      this.setNotice(`Default profile: ${command.profileId}`);
+      this.showSetupManager();
+      return;
+    }
+    if (command.type === "profile_delete") {
+      await this.client.deleteProfile(command.profileId);
+      this.setNotice(`Deleted profile ${command.profileId}`);
+      this.showSetupManager();
+      return;
+    }
+    if (command.type === "profile_delete_key") {
+      await this.client.deleteApiKey(command.profileId);
+      this.setNotice(`Deleted API key for ${command.profileId}`);
+      this.showSetupManager();
       return;
     }
     if (command.type === "profile_secret") {
       this.setNotice(
-        "Masked profile-secret entry is deferred; use managed profile config for now.",
+        "Masked profile-secret entry is deferred; use managed profile config or env keys for now.",
       );
-      this.showRoute("setup");
+      this.showSetupManager();
       return;
     }
     if (command.type === "rejected" || command.type === "unknown") {
@@ -364,6 +389,32 @@ export class AppUi {
     }
     this.hidePalette();
     const commands = buildCommandPaletteCommands(this.snapshot, this.supervisorSnapshot);
+    const palette = new CommandPalette(
+      this.tui,
+      commands,
+      (command: PaletteCommand) => {
+        this.hidePalette();
+        this.executeCommand(command.command).catch((error: unknown) => {
+          this.setNotice(error instanceof Error ? error.message : String(error));
+        });
+      },
+      () => this.hidePalette(),
+    );
+    this.paletteOverlay = this.tui.showOverlay(palette, {
+      anchor: "bottom-center",
+      width: "80%",
+      maxHeight: "50%",
+    });
+  }
+
+  /** Interactive LLM profile manager opened by `/setup`. */
+  private showSetupManager(): void {
+    if (!this.snapshot) {
+      return;
+    }
+    this.showRoute("setup");
+    this.hidePalette();
+    const commands = buildSetupPaletteCommands(this.snapshot);
     const palette = new CommandPalette(
       this.tui,
       commands,
