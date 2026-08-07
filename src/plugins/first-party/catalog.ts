@@ -21,6 +21,7 @@ import { McpProvider } from "./mcp/provider";
 import { MemoryProvider } from "./memory/provider";
 import { MessagingProvider } from "./messaging/provider";
 import { MetaRuntimeProvider } from "./meta-runtime/provider";
+import { ReplProvider, replSystemPromptFragment } from "./repl/provider";
 import { DELEGATION_SERVICE, MESSAGING_SERVICE, SKILLS_SERVICE } from "./service-keys";
 import { SkillsProvider } from "./skills/provider";
 import { SpecProvider } from "./spec/provider";
@@ -157,6 +158,35 @@ export const FIRST_PARTY_PLUGINS: FirstPartyPluginDescriptor[] = [
         }),
       ];
     },
+  },
+  {
+    ...firstPartyPluginMetadata("repl"),
+    createProviders: (config) => {
+      const plugin = config.plugins.repl;
+      const repl = new ReplProvider({
+        historyLimit: plugin.historyLimit,
+        defaultTimeoutMs: plugin.defaultTimeoutMs,
+        maxOutputChars: plugin.maxOutputChars,
+        maxNamespacePreviews: plugin.maxNamespacePreviews,
+        hostBridge: plugin.hostBridge,
+      });
+      return [
+        registeredProvider({
+          id: "repl",
+          name: "REPL",
+          transport: new InProcessTransport(repl.server),
+          transportLabel: "in-process",
+          stop: () => repl.stop(),
+          approvals: repl.approvals,
+          systemPromptFragment: () => replSystemPromptFragment(),
+          attachRuntime: (hub, _config, ctx) =>
+            repl.attachRuntime(hub, ctx?.services ?? new RuntimeServiceRegistry()),
+        }),
+      ];
+    },
+  },
+  {
+    ...firstPartyPluginMetadata("harness"),
   },
   {
     ...firstPartyPluginMetadata("skills"),

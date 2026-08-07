@@ -5,6 +5,7 @@ import { createAuditPlugin } from "./audit/session";
 import { createAutonomyPlugin } from "./autonomy/session";
 import { createDelegationWaitTool } from "./delegation/runtime/wait-tool";
 import { filesystemToolEventEnricher } from "./filesystem/audit";
+import { createHarnessPlugin } from "./harness/session";
 import {
   activeFirstPartyPluginMetadata,
   type FirstPartyPluginMetadata,
@@ -33,6 +34,9 @@ export function createFirstPartySessionPlugins(config: SloppyConfig): SessionRun
   return activeFirstPartyPluginMetadata(config).map((plugin) => {
     if (plugin.id === "persistent-goal") {
       return createPersistentGoalPlugin();
+    }
+    if (plugin.id === "harness") {
+      return createHarnessPlugin();
     }
     if (plugin.id === "plan-mode") {
       return createPlanModePlugin();

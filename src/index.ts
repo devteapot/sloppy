@@ -68,6 +68,7 @@ export type {
   TopologyExperiment,
 } from "./plugins/first-party/meta-runtime/provider";
 export { MetaRuntimeProvider } from "./plugins/first-party/meta-runtime/provider";
+export { ReplProvider } from "./plugins/first-party/repl/provider";
 export { SkillsProvider } from "./plugins/first-party/skills/provider";
 export { SpecProvider } from "./plugins/first-party/spec/provider";
 export { TerminalProvider } from "./plugins/first-party/terminal/provider";

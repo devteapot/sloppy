@@ -15,6 +15,7 @@ This directory is split by whether a document is current operating guidance, fut
 - `13-meta-runtime.md` — optional topology/evaluation substrate and skill-led self-evolution boundary.
 - `16-tui-plan.md` — TypeScript/pi-tui TUI architecture and UX plan.
 - `17-operator-runbook.md` — production-style runtime checks, audit, recovery, and operational procedures.
+- `18-repl-runtime.md` — opt-in persistent REPL (Bun/node:vm) and continual-harness ledger.
 - `ui-design-system.md` — UI design system for first-party surfaces.
 
 ## Future Designs

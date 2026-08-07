@@ -441,6 +441,34 @@ const memoryPluginConfigSchema = z
     compactThreshold: 0.2,
   });
 
+const replPluginConfigSchema = z
+  .object({
+    enabled: z.boolean().default(false),
+    historyLimit: z.number().int().min(1).default(20),
+    defaultTimeoutMs: z.number().int().min(100).default(30_000),
+    maxOutputChars: z.number().int().min(256).default(8000),
+    maxNamespacePreviews: z.number().int().min(1).default(50),
+    hostBridge: z.boolean().default(false),
+  })
+  .default({
+    enabled: false,
+    historyLimit: 20,
+    defaultTimeoutMs: 30_000,
+    maxOutputChars: 8000,
+    maxNamespacePreviews: 50,
+    hostBridge: false,
+  });
+
+const harnessPluginConfigSchema = z
+  .object({
+    enabled: z.boolean().default(false),
+    maxEntries: z.number().int().min(1).default(200),
+  })
+  .default({
+    enabled: false,
+    maxEntries: 200,
+  });
+
 const skillsPluginConfigSchema = z
   .object({
     enabled: z.boolean().default(false),
@@ -589,6 +617,8 @@ const pluginsConfigSchema = z.preprocess(
     terminal: terminalPluginConfigSchema,
     filesystem: filesystemPluginConfigSchema,
     memory: memoryPluginConfigSchema,
+    repl: replPluginConfigSchema,
+    harness: harnessPluginConfigSchema,
     skills: skillsPluginConfigSchema,
     "meta-runtime": metaRuntimePluginConfigSchema,
     web: webPluginConfigSchema,

@@ -5,6 +5,7 @@ import { action, createSlopServer, type ItemDescriptor, type SlopServer } from "
 
 import { createApprovalRequiredError, ProviderApprovalManager } from "../../../providers/approvals";
 import { isWithinRoot, safeRealpath } from "../../../providers/path-containment";
+import { nestedExecutableMetadata } from "./executable";
 import {
   asStringArray,
   compareSkills,
@@ -23,7 +24,7 @@ import {
   writableScope,
 } from "./model";
 import { SkillRepository, type SkillRepositoryOptions } from "./repository";
-import type { SkillsService, SkillView } from "./service";
+import type { SkillModule, SkillsService, SkillView } from "./service";
 
 export class SkillsProvider implements SkillsService {
   readonly server: SlopServer;
@@ -376,6 +377,34 @@ export class SkillsProvider implements SkillsService {
     return [...this.skills];
   }
 
+  async getSkillModule(skillName: string): Promise<SkillModule | null> {
+    await this.ensureDiscovered();
+    const skill = this.findSkill(skillName);
+    if (!skill) {
+      return null;
+    }
+    const executable = nestedExecutableMetadata(skill.metadata);
+    if (!executable) {
+      return null;
+    }
+    if (!skill.directory) {
+      throw new Error(`Skill '${skill.name}' has no directory for executable modules.`);
+    }
+    const absolutePath = this.resolveSkillFile(skill, executable.module);
+    const source = await readTextFile(absolutePath, this.repository.viewMaxBytes);
+    const importName =
+      executable.importName ??
+      skill.name.replace(/[^A-Za-z0-9_]+/g, "_").replace(/^([^A-Za-z_])/, "_$1");
+    return {
+      skillName: skill.name,
+      importName,
+      modulePath: executable.module,
+      source,
+      exports: executable.exports,
+      scope: skill.scope,
+    };
+  }
+
   private async manageCreate(
     params: Record<string, unknown>,
     scope: WritableSkillScope,
@@ -671,6 +700,7 @@ export class SkillsProvider implements SkillsService {
         platforms: skill.platforms,
         supporting_files: skill.supporting_files,
         dangerous: skill.dangerous,
+        executable: nestedExecutableMetadata(skill.metadata),
         ...(skill.related_skills.length > 0 ? { related_skills: skill.related_skills } : {}),
       },
       summary: skill.description || skill.name,

@@ -68,6 +68,22 @@ export const FIRST_PARTY_PLUGIN_MANIFEST = [
     providerIds: ["memory"],
   },
   {
+    id: "repl",
+    version: "1.0.0",
+    defaultEnabled: false,
+    description:
+      "Persistent TypeScript/JavaScript REPL provider (Bun worker + node:vm) for RLM-style prompt-as-variable workflows.",
+    providerIds: ["repl"],
+  },
+  {
+    id: "harness",
+    version: "1.0.0",
+    defaultEnabled: false,
+    description:
+      "Continual harness ledger of supplemental prompt notes, memories, and subagent specs with refine/rollback.",
+    extensionNamespaces: ["harness"],
+  },
+  {
     id: "skills",
     version: "1.0.0",
     defaultEnabled: false,

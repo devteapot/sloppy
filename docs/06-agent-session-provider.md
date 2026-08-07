@@ -470,6 +470,37 @@ Rules:
 - stale model-owned updates are rejected when the backing extension instance or
   revision no longer matches the active goal turn
 
+### `/harness`
+
+Node type: `control`
+
+When the opt-in `harness` session plugin is enabled, `/harness` projects the
+continual-harness ledger backed by `/extensions/harness`. The base system prompt
+stays immutable; refinements only edit this supplemental ledger.
+
+Required props:
+
+- `entry_count`: number of ledger entries
+- `refinement_count`: recorded refine snapshots
+- `updated_at`: ISO timestamp
+- `entries`: compact entry previews (`id`, `kind`, `content_preview`, `weight`)
+- `refinements`: recent before/after snapshot summaries
+
+Affordances:
+
+- `add_entry(kind, content, weight?, evidence?)`
+- `update_entry(id, content?, weight?, evidence?)`
+- `delete_entry(id)`
+- `apply_refinement(summary, entries)`
+- `rollback(refinement_id?)`
+- `clear`
+
+Client commands (TUI slash namespaced as `/harness:*`):
+
+- `refine` — start or queue a review turn driven by the `harness` skill rubric
+- `rollback` — restore entries from a recorded refinement snapshot
+- `clear` — remove the harness extension from the session
+
 ### `/extensions`
 
 Node type: `collection`

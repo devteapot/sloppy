@@ -1,4 +1,4 @@
-import type { SkillInfo, SkillProposal } from "./model";
+import type { SkillInfo, SkillProposal, SkillScope } from "./model";
 
 export type SkillView = {
   name: string;
@@ -10,6 +10,15 @@ export type SkillView = {
   content: string;
 };
 
+export type SkillModule = {
+  skillName: string;
+  importName: string;
+  modulePath: string;
+  source: string;
+  exports: string[];
+  scope: SkillScope;
+};
+
 export interface SkillsService {
   viewSkill(skillName: string, filePath?: string): Promise<SkillView>;
   manageSkill(
@@ -19,4 +28,5 @@ export interface SkillsService {
   activateSkillProposal(proposalId: string, approved?: boolean): Promise<SkillProposal>;
   getSkillProposal(proposalId: string): Promise<SkillProposal | undefined>;
   listSkills(): Promise<SkillInfo[]>;
+  getSkillModule(skillName: string): Promise<SkillModule | null>;
 }
